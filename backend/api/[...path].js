@@ -8,23 +8,62 @@
 // déjà une paire (req, res) compatible avec l'instance Express de Nest, et
 // le flux NDJSON du chat reste donc réellement incrémental.
 const { NestFactory } = require('@nestjs/core');
-const { AppModule } = require('../dist/app.module');
+
+/**
+ * Le module compilé peut se trouver à plusieurs endroits selon la façon dont
+ * Vercel a assemblé la fonction (sortie statique,arborescence du projet,
+ * dossier de la fonction). On les essaie dans l'ordre et on garde le premier
+ * qui se charge : mieux vaut un chemin inhabituel qu'une API muette.
+ */
+const APP_PATHS = [
+  '../dist/app.module',
+  './dist/app.module',
+  '../dist/app.module.js',
+  '/var/task/dist/app.module',
+];
+
+let appModule = null;
+let loadError = null;
+for (const path of APP_PATHS) {
+  try {
+    appModule = require(path);
+    break;
+  } catch (e) {
+    loadError = e;
+  }
+}
 
 let pending = null;
 
 async function build() {
-  const app = await NestFactory.create(AppModule, { logger: false });
+  if (!appModule) {
+    throw new Error(
+      `Module NestJS introuvable (${APP_PATHS.join(', ')}) : ${loadError && loadError.message}`,
+    );
+  }
+  const app = await NestFactory.create(appModule.AppModule, { logger: false });
   await app.init();
   return app.getHttpAdapter().getInstance();
 }
 
 async function handler(req, res) {
-  pending = pending || build();
-  const express = await pending;
-  return express(req, res, () => {
-    res.statusCode = 404;
-    res.end('Route inconnue');
-  });
+  try {
+    pending = pending || build();
+    const express = await pending;
+    return express(req, res, () => {
+      res.statusCode = 404;
+      res.end('Route inconnue');
+    });
+  } catch (e) {
+    // Une erreur de démarrage doit se voir : une page blanche n'apprend rien.
+    const message = e && e.message ? e.message : String(e);
+    // eslint-disable-next-line no-console
+    console.error('Monco Coder API — démarrage impossible :', e);
+    pending = null;
+    res.statusCode = 500;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ ok: false, error: message }));
+  }
 }
 
 module.exports = handler;
