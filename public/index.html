@@ -92,7 +92,28 @@ function target() {
   const index = active.slice(0, active.lastIndexOf('/') + 1) + 'index.html';
   return index in code ? index : '';
 }
-function preview() { if (target() && !$('go').disabled) $('frame').src = '/preview/' + target() + '?t=' + Date.now(); }
+// Jeton d'aperçu : l'iframe est sandboxée (origine opaque), le cookie de session
+// n'y est pas transmis. On demande donc un jeton signé à la place.
+const tokens = new Map();
+async function previewToken(p) {
+  const cached = tokens.get(p);
+  if (cached && cached.exp > Date.now() + 30000) return cached.token;
+  try {
+    const r = await fetch('/api/preview-token?path=' + encodeURIComponent(p), { credentials: 'same-origin' });
+    if (!r.ok) return '';
+    const d = await r.json();
+    tokens.set(p, { token: d.token, exp: Date.now() + 30 * 60 * 1000 });
+    return d.token;
+  } catch { return ''; }
+}
+let reloadCount = 0;
+async function preview() {
+  const p = target();
+  if (!p || $('go').disabled) return;
+  const t = await previewToken(p);
+  if (!t) return;
+  $('frame').src = '/preview/' + p + '?t=' + encodeURIComponent(t) + '&r=' + (++reloadCount);
+}
 function layout() {
   const can = !!target(), v = can ? view : 'code';
   $('panes').dataset.v = v;

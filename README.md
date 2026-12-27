@@ -49,7 +49,25 @@ Voir `.env.example`. Les essentielles :
 
 - `NVIDIA_API_KEY` — obligatoire pour le chat.
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` — base et auth.
+- `PREVIEW_SECRET` — signe les jetons d'aperçu (générateur à tirage aléatoire).
 - `ALLOWED_HOSTS` — hôtes acceptés, séparés par des virgules. `*` en hébergement public.
+
+## Déploiement (Vercel)
+
+Le dépôt est prêt pour Vercel : une fonction serverless Node sert l'application.
+
+- `api/[...path].js` — point d'entrée Vercel ; il délègue à `server.js`.
+- `server.js` — fonctionne en local (`node server.js`) et en serverless (export `handler`).
+- `vercel.json` — réécrit `/data` vers `data.html` et `/preview/*` vers `/api/preview/*`.
+- `public/` — fichiers statiques servis directement par Vercel.
+
+Variables à définir dans le projet Vercel (Production **et** Preview) :
+`NVIDIA_API_KEY`, `NVIDIA_MODEL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+`SUPABASE_ANON_KEY`, `PREVIEW_SECRET`, `ALLOWED_HOSTS`.
+
+L'aperçu vit dans une iframe `sandbox` (origine opaque) : le cookie de session n'y
+arrive pas. Le client demande donc un jeton signé à `/api/preview-token` et le passe
+dans l'URL ; le serveur refuse toute requête d'aperçu sans jeton valide.
 
 ## Syntaxe autorisée
 

@@ -1,0 +1,15 @@
+{
+  "name": "monco-coder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monco Coder — assistant de code pour le programme du Bac Informatique (HTML, CSS, JavaScript, Python).",
+  "license": "MIT",
+  "main": "server.js",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js"
+  }
+}

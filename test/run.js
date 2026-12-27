@@ -118,6 +118,23 @@ const cookieOf = r => (r.headers['set-cookie'] || []).map(c => c.split(';')[0]).
     const prevA = await req('GET', '/preview/calc/index.html', { cookie: cookieA });
     ok('A peut prévisualiser son fichier', prevA.status === 200 && prevA.body.includes('Calculatrice'));
 
+    // L'aperçu tourne dans une iframe sandboxée (origine opaque) : le cookie n'y
+    // arrive pas, un jeton signé prend le relais.
+    const tok = await req('GET', '/api/preview-token?path=calc%2Findex.html', { cookie: cookieA });
+    ok('GET /api/preview-token renvoie un jeton', tok.status === 200 && !!json(tok).token, `→ ${tok.status}`);
+    const token = json(tok).token;
+    const prevTok = await req('GET', '/preview/calc/index.html?t=' + encodeURIComponent(token));
+    ok('le jeton ouvre l’aperçu sans cookie', prevTok.status === 200 && prevTok.body.includes('Calculatrice'), `→ ${prevTok.status}`);
+    const prevNoTok = await req('GET', '/preview/calc/index.html');
+    ok('l’aperçu sans jeton ni cookie est refusé', prevNoTok.status === 403, `→ ${prevNoTok.status}`);
+    const prevBad = await req('GET', '/preview/calc/index.html?t=' + encodeURIComponent(token.replace(/.$/, 'x')));
+    ok('un jeton falsifié est refusé', prevBad.status === 403, `→ ${prevBad.status}`);
+    const prevOther = await req('GET', '/preview/autre/index.html?t=' + encodeURIComponent(token));
+    ok('un jeton ne vaut pas pour un autre chemin', prevOther.status === 403, `→ ${prevOther.status}`);
+    // Route réécrite par Vercel : /preview/* devient /api/preview/*.
+    const prevApi = await req('GET', '/api/preview/calc/index.html?t=' + encodeURIComponent(token));
+    ok('la route /api/preview/* fonctionne aussi', prevApi.status === 200 && prevApi.body.includes('Calculatrice'), `→ ${prevApi.status}`);
+
     const badExt = await req('GET', '/api/file?path=..%2Fetc%2Fpasswd', { cookie: cookieA });
     ok('le chemin ../ est refusé', badExt.status === 500 || badExt.status === 404, `→ ${badExt.status}`);
 

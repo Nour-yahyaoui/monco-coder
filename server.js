@@ -30,7 +30,19 @@ const QUOTA = {
 // Syntaxe autorisée : uniquement ce que le programme du Bac Informatique couvre.
 const ALLOWED_EXT = /\.(html|css|js|py|json|txt|md)$/i;
 // Hôtes acceptés : par défaut la machine locale ; "*" pour un hébergement public.
-const HOSTS = (process.env.ALLOWED_HOSTS || `localhost:${PORT},127.0.0.1:${PORT}`).split(',').map(s => s.trim()).filter(Boolean);
+// Une entrée "*.exemple.com" accepte n'importe quel sous-domaine.
+const HOSTS = (process.env.ALLOWED_HOSTS || `localhost:${PORT},127.0.0.1:${PORT},*.vercel.app`).split(',').map(s => s.trim()).filter(Boolean);
+
+// Dossier des fichiers statiques : en local il vaut <projet>/public ; sur Vercel
+// le bundle de la fonction peut le placer à un autre niveau, on le cherche.
+const PUBLIC_DIR = (() => {
+  const cands = [path.join(__dirname, 'public'), path.join(process.cwd(), 'public')];
+  for (let d = __dirname, i = 0; i < 4; i++, d = path.dirname(d)) cands.push(path.join(d, 'public'));
+  for (const c of cands) {
+    try { if (fs.existsSync(path.join(c, 'index.html'))) return c; } catch {}
+  }
+  return cands[0];
+})();
 
 // ---------- Base Supabase (PostgREST) ----------
 const sbHeaders = () => ({ apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' });
@@ -91,6 +103,32 @@ const tokenOf = (req) => {
 };
 const cookieHeader = (token, maxAge) =>
   `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+
+// Jeton signé pour l'aperçu : l'iframe est sandboxée (origine opaque), le cookie
+// n'y arrive pas. Le jeton porte le propriétaire, le chemin et une expiration.
+// Format : <owner base64url>.<exp>.<signature>
+const PREVIEW_SECRET = process.env.PREVIEW_SECRET || SB_KEY || 'monco-preview-secret';
+const signPreview = (owner, p, exp) => crypto.createHmac('sha256', PREVIEW_SECRET)
+  .update(`${owner}\n${p}\n${exp}`).digest('base64url');
+const previewToken = (owner, p) => {
+  const exp = Date.now() + 30 * 60 * 1000;
+  const o = Buffer.from(owner).toString('base64url');
+  return `${o}.${exp}.${signPreview(owner, p, exp)}`;
+};
+// Renvoie le propriétaire si le jeton est valide pour ce chemin, sinon null.
+const previewOwner = (p, token) => {
+  if (!token) return null;
+  const parts = String(token).split('.');
+  if (parts.length !== 3) return null;
+  const [o, exp, sig] = parts;
+  if (!exp || !sig || Number(exp) < Date.now()) return null;
+  let owner; try { owner = Buffer.from(o, 'base64url').toString('utf8'); } catch { return null; }
+  if (!owner) return null;
+  const want = signPreview(owner, p, exp);
+  const a = Buffer.from(want), b = Buffer.from(sig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return owner;
+};
 
 // Chemin relatif sûr : pas de traversée, extension autorisée.
 function safePath(p) {
@@ -290,12 +328,19 @@ const send = (res, code, body, type = 'application/json', extra = {}) => {
   const out = type === 'application/json' ? JSON.stringify(body) : String(body ?? '');
   res.end(out);
 };
-const hostOk = (h) => HOSTS.includes('*') || HOSTS.includes(h);
+const hostOk = (h) => {
+  if (!h) return false;
+  return HOSTS.some(entry => entry === '*' || entry === h || (entry.startsWith('*.') && h.endsWith(entry.slice(1))));
+};
 
-http.createServer(async (req, res) => {
+// Le même gestionnaire sert en local (node server.js) et sur Vercel (@vercel/node).
+const handler = async (req, res) => {
   try {
-    if (!hostOk(req.headers.host)) return send(res, 403, { error: 'refusé' });
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    if (!hostOk(host)) return send(res, 403, { error: 'refusé' });
     const url = new URL(req.url, 'http://x'), p = decodeURIComponent(url.pathname);
+    // Sur Vercel, /preview/* est réécrit vers /api/preview/* : on normalise.
+    const route = p.startsWith('/api/preview/') ? p.slice(4) : p;
     const origin = req.headers.origin;
     if (origin && !hostOk(origin.replace(/^https?:\/\//, ''))) return send(res, 403, { error: 'origine refusée' });
 
@@ -337,7 +382,7 @@ http.createServer(async (req, res) => {
           files: (await listFiles(owner)).map(f => f.path)
         });
       }
-      if (p === '/theme.css') return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'theme.css')), 'text/css');
+      if (p === '/theme.css') return send(res, 200, fs.readFileSync(path.join(PUBLIC_DIR, 'theme.css')), 'text/css');
       if (p === '/api/models') {
         const r = await fetch(`${NV}/models`, { headers: { Authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(15000) });
         const list = r.ok ? (await r.json()).data.map(m => m.id).sort() : [];
@@ -345,24 +390,36 @@ http.createServer(async (req, res) => {
       }
       if (p === '/api/file') {
         needUser();
-        const c = await fileContent(owner, safePath(url.searchParams.get('path')));
+        const file = safePath(url.searchParams.get('path'));
+        const c = await fileContent(owner, file);
         if (c === null) return send(res, 404, { error: 'introuvable' });
         return send(res, 200, { code: c });
+      }
+      // Jeton d'aperçu : l'iframe sandboxée ne reçoit pas le cookie de session.
+      if (p === '/api/preview-token') {
+        needUser();
+        const file = safePath(url.searchParams.get('path'));
+        return send(res, 200, { token: previewToken(owner, file) });
       }
       if (p === '/api/history') {
         needUser();
         const sess = String(url.searchParams.get('session') || '').slice(0, 64);
         return send(res, 200, await listMessages(owner, sess));
       }
-      if (p.startsWith('/preview/')) {
-        needUser();
-        const file = safePath(p.slice(9));
-        const c = await fileContent(owner, file);
+      if (route.startsWith('/preview/')) {
+        const file = safePath(route.slice(9));
+        // Autorisé par le jeton signé (iframe) ou par la session (navigation directe).
+        const tokenOwner = previewOwner(file, url.searchParams.get('t'));
+        const who = tokenOwner || (user ? ownerOf(user) : null);
+        if (!who) return send(res, 403, { error: 'aperçu refusé' }, 'text/plain');
+        const c = await fileContent(who, file);
         if (c === null) return send(res, 404, { error: 'introuvable' }, 'text/plain');
         return send(res, 200, c, TYPES[path.extname(file)] || 'text/plain', { 'Content-Security-Policy': 'sandbox allow-scripts' });
       }
-      const page = p === '/data' ? 'data.html' : 'index.html';
-      return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', page)), 'text/html');
+      // Pages servies par le serveur. Sur Vercel, public/ est servi statiquement ;
+      // cette route reste le filet de sécurité (et sert /data).
+      const page = (p === '/data' || p === '/data.html') ? 'data.html' : 'index.html';
+      return send(res, 200, fs.readFileSync(path.join(PUBLIC_DIR, page)), 'text/html');
     }
 
     if (!req.headers['content-type']?.startsWith('application/json')) return send(res, 415, { error: 'JSON requis' });
@@ -397,7 +454,15 @@ http.createServer(async (req, res) => {
     const status = e.status || 500;
     send(res, status, { error: e.message });
   }
-}).listen(PORT, '0.0.0.0', () => console.log(`Monco : http://localhost:${PORT}`));
+};
+
+// En local : on démarre un vrai serveur HTTP.
+if (require.main === module && !process.env.VERCEL) {
+  http.createServer(handler).listen(PORT, '0.0.0.0', () => console.log(`Monco : http://localhost:${PORT}`));
+}
+// Sur Vercel : le module exporte le gestionnaire (@vercel/node).
+module.exports = handler;
+module.exports.handler = handler;
 
 // ---------- Helpers HTTP ----------
 async function readJson(req) {
