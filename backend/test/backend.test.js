@@ -91,6 +91,13 @@ test('la sonde de santé est publique', async () => {
   assert.equal(res.body.ok, true);
 });
 
+test('la sonde profonde dit si la base répond', async () => {
+  const res = await api('/api/health?deep=1');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.database, 'up');
+  assert.equal(res.body.ok, true);
+});
+
 test('une route protégée refuse un appel sans jeton', async () => {
   const res = await api('/api/me');
   assert.equal(res.status, 401);
