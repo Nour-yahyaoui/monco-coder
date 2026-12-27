@@ -324,3 +324,18 @@ la fonction **explique son échec** (503 + JSON) au lieu de planter, quand la
 fonction est mal assemblée.
 
 **Tests.** 44 (legacy) + 17 (backend) + 12 (frontend) = **73**, 0 échec.
+
+---
+
+## 2026-12-27 — La sonde de santé dit la vérité
+
+`/api/health` répondait « ok » sans rien vérifier : une API incapable de
+joindre sa base se déclarait donc saine. La sonde accepte maintenant un
+`?deep=1` qui interroge réellement la base (une ligne, en lecture seule) et
+renvoie `database: "up" | "down" | "not-configured"`. Aucune donnée d'élève
+n'est exposée, et le service de santé reste public.
+
+C'est ce qui permet de distinguer « la fonction démarre » de « l'API
+fonctionne » — la différence qui a fait perdre du temps sur cette panne.
+
+**Tests.** 44 (legacy) + 18 (backend) + 12 (frontend) = **74**, 0 échec.

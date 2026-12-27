@@ -57,6 +57,24 @@ export class SupabaseService {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
+  /**
+   * Vérifie que la base répond, sans rien écrire.
+   * Une sonde de santé qui dit « tout va bien » alors que la base est
+   * injoignable ne sert à rien : celle-ci annonce l'état réel.
+   */
+  async ping(): Promise<'up' | 'down' | 'not-configured'> {
+    if (!dbEnabled()) return 'not-configured';
+    try {
+      const r = await fetch(`${this.base}/rest/v1/coder_users?select=id&limit=1`, {
+        headers: this.headers(),
+        signal: AbortSignal.timeout(8000),
+      });
+      return r.ok ? 'up' : 'down';
+    } catch {
+      return 'down';
+    }
+  }
+
   /** Nombre de lignes correspondant à une requête (en-tête Content-Range). */
   async count(path: string): Promise<number> {
     this.ensure();
