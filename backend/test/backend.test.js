@@ -328,3 +328,40 @@ test('le modèle sélectionné est mémorisé par élève', async () => {
   const after = await api('/api/models', { token });
   assert.equal(after.body.current, 'nvidia/other-model');
 });
+
+test('le point d’entrée serverless répond comme l’API', async () => {
+  const http = require('node:http');
+  const handler = require('../api/[...path].js');
+  const server = http.createServer((req, res) => {
+    handler(req, res).catch(() => {
+      res.statusCode = 500;
+      res.end('erreur');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+
+    const denied = await fetch(`http://127.0.0.1:${port}/api/me`);
+    assert.equal(denied.status, 401);
+
+    const missing = await fetch(`http://127.0.0.1:${port}/api/run`, { method: 'POST' });
+    assert.equal(missing.status, 404);
+
+    mock.setScript([{ content: 'Réponse courte.', toolCalls: [] }]);
+    const token = await student('serverless@ecole.tn', 'Serverless');
+    const res = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ message: 'bonjour', session: 's' }),
+    });
+    const events = await readNdjson(res);
+    assert.ok(events.some((e) => e.type === 'delta'));
+    assert.ok(events.some((e) => e.type === 'done'));
+  } finally {
+    server.close();
+  }
+});
