@@ -7,30 +7,52 @@
 // On ne passe pas par serverless-http : le runtime Node de Vercel fournit
 // déjà une paire (req, res) compatible avec l'instance Express de Nest, et
 // le flux NDJSON du chat reste donc réellement incrémental.
+const fs = require('fs');
+const path = require('path');
 const { NestFactory } = require('@nestjs/core');
 
 /**
- * Le module compilé peut se trouver à plusieurs endroits selon la façon dont
- * Vercel a assemblé la fonction (sortie statique,arborescence du projet,
- * dossier de la fonction). On les essaie dans l'ordre et on garde le premier
- * qui se charge : mieux vaut un chemin inhabituel qu'une API muette.
+ * Où peut se trouver le module compilé ?
+ *
+ * Selon la façon dont Vercel assemble la fonction (dossier de la fonction,
+ * racine du projet, répertoire racine du dépôt), `dist/` se trouve à des
+ * endroits différents. Plutôt que de deviner un chemin, on cherche : une
+ * API muette est bien plus coûteuse à diagnostiquer qu'une recherche.
  */
-const APP_PATHS = [
-  '../dist/app.module',
-  './dist/app.module',
-  '../dist/app.module.js',
-  '/var/task/dist/app.module',
-];
+function findAppModule() {
+  const roots = [
+    __dirname,
+    path.join(__dirname, '..'),
+    process.cwd(),
+    '/var/task',
+    '/var/task/backend',
+  ];
+  const seen = new Set();
+  for (const root of roots) {
+    for (const candidate of [
+      path.join(root, 'dist', 'app.module.js'),
+      path.join(root, 'backend', 'dist', 'app.module.js'),
+      path.join(root, 'app.module.js'),
+    ]) {
+      if (seen.has(candidate)) continue;
+      seen.add(candidate);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
 
+const appModulePath = findAppModule();
 let appModule = null;
 let loadError = null;
-for (const path of APP_PATHS) {
+if (appModulePath) {
   try {
-    appModule = require(path);
-    break;
+    appModule = require(appModulePath);
   } catch (e) {
     loadError = e;
   }
+} else {
+  loadError = new Error('fichier introuvable');
 }
 
 let pending = null;
@@ -38,7 +60,9 @@ let pending = null;
 async function build() {
   if (!appModule) {
     throw new Error(
-      `Module NestJS introuvable (${APP_PATHS.join(', ')}) : ${loadError && loadError.message}`,
+      `Module NestJS introuvable ou illisible (${appModulePath || 'aucun candidat'}) : ${
+        loadError && loadError.message
+      }`,
     );
   }
   const app = await NestFactory.create(appModule.AppModule, { logger: false });
@@ -55,14 +79,21 @@ async function handler(req, res) {
       res.end('Route inconnue');
     });
   } catch (e) {
-    // Une erreur de démarrage doit se voir : une page blanche n'apprend rien.
     const message = e && e.message ? e.message : String(e);
     // eslint-disable-next-line no-console
     console.error('Monco Coder API — démarrage impossible :', e);
     pending = null;
-    res.statusCode = 500;
+    const debug = String((req.url || '').split('?')[1] || '').includes('debug=1');
+    res.statusCode = debug ? 200 : 503;
     res.setHeader('content-type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ ok: false, error: message }));
+    res.end(
+      JSON.stringify({
+        ok: false,
+        error: message,
+        appModulePath,
+        searched: [__dirname, process.cwd()],
+      }),
+    );
   }
 }
 
