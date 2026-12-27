@@ -52,7 +52,9 @@ let pending = null;
 async function build() {
   // Les dépendances ne sont chargées qu'ici : un module manquant produit
   // une réponse JSON lisible au lieu d'un échec muet de la fonction.
-  const { NestFactory } = require('@nestjs/core');
+  // `import()` dynamique et non `require()` : NestJS 12 est publié en ESM,
+  // et seul un import dynamique fonctionne sur tous les runtimes Node.
+  const { NestFactory } = await import('@nestjs/core');
   if (!appModulePath) {
     throw new Error(
       `Module NestJS introuvable (dist/app.module.js absent). Dossier de la fonction : ${__dirname}`,
@@ -60,7 +62,8 @@ async function build() {
   }
   let appModule;
   try {
-    appModule = require(appModulePath);
+    const loaded = await import(appModulePath);
+    appModule = loaded.AppModule ? loaded : loaded.default;
   } catch (e) {
     throw new Error(`Module NestJS illisible (${appModulePath}) : ${(e && e.message) || e}`);
   }
@@ -91,6 +94,7 @@ async function handler(req, res) {
         error: message,
         appModulePath,
         cwd: process.cwd(),
+        node: process.version,
       }),
     );
   }
