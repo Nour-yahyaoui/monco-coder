@@ -7,9 +7,12 @@
 // On ne passe pas par serverless-http : le runtime Node de Vercel fournit
 // déjà une paire (req, res) compatible avec l'instance Express de Nest, et
 // le flux NDJSON du chat reste donc réellement incrémental.
+//
+// Point de vigilance : aucun `require` applicatif n'est fait au chargement du
+// module. Si une dépendance manque dans la fonction, l'erreur doit être
+// remontée en JSON, pas provoquer un « FUNCTION_INVOCATION_FAILED » muet.
 const fs = require('fs');
 const path = require('path');
-const { NestFactory } = require('@nestjs/core');
 
 /**
  * Où peut se trouver le module compilé ?
@@ -43,27 +46,23 @@ function findAppModule() {
 }
 
 const appModulePath = findAppModule();
-let appModule = null;
-let loadError = null;
-if (appModulePath) {
-  try {
-    appModule = require(appModulePath);
-  } catch (e) {
-    loadError = e;
-  }
-} else {
-  loadError = new Error('fichier introuvable');
-}
 
 let pending = null;
 
 async function build() {
-  if (!appModule) {
+  // Les dépendances ne sont chargées qu'ici : un module manquant produit
+  // une réponse JSON lisible au lieu d'un échec muet de la fonction.
+  const { NestFactory } = require('@nestjs/core');
+  if (!appModulePath) {
     throw new Error(
-      `Module NestJS introuvable ou illisible (${appModulePath || 'aucun candidat'}) : ${
-        loadError && loadError.message
-      }`,
+      `Module NestJS introuvable (dist/app.module.js absent). Dossier de la fonction : ${__dirname}`,
     );
+  }
+  let appModule;
+  try {
+    appModule = require(appModulePath);
+  } catch (e) {
+    throw new Error(`Module NestJS illisible (${appModulePath}) : ${(e && e.message) || e}`);
   }
   const app = await NestFactory.create(appModule.AppModule, { logger: false });
   await app.init();
@@ -76,22 +75,22 @@ async function handler(req, res) {
     const express = await pending;
     return express(req, res, () => {
       res.statusCode = 404;
-      res.end('Route inconnue');
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Route inconnue.' }));
     });
   } catch (e) {
     const message = e && e.message ? e.message : String(e);
     // eslint-disable-next-line no-console
     console.error('Monco Coder API — démarrage impossible :', e);
     pending = null;
-    const debug = String((req.url || '').split('?')[1] || '').includes('debug=1');
-    res.statusCode = debug ? 200 : 503;
+    res.statusCode = 503;
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.end(
       JSON.stringify({
         ok: false,
         error: message,
         appModulePath,
-        searched: [__dirname, process.cwd()],
+        cwd: process.cwd(),
       }),
     );
   }

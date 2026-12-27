@@ -96,8 +96,9 @@ Navigateur ── session Auth.js (Google) ──▶ Next.js (interface)
   navigation basse de 62 px avec cibles de 44 px ; thème clair d'abord avec
   bascule sombre mémorisée ; éditeur Monaco avec repli `<textarea>` si le
   CDN ne répond pas ; aperçu signé en iframe sandboxée.
-- `docs/STYLE.md` : les trois directions, le choix « Cahier », la palette, la
-  typographie, la signature (marge rouge) et la liste des écartées.
+- `docs/STYLE.md` : les trois directions, le choix « Cahier » (remplacé depuis
+  par « Papier », voir l'entrée du 2026-12-27 sur le nouveau thème), la
+  palette, la typographie, la signature et la liste des écartées.
 - `backend/.env.example`, `frontend/.env.example` : modèles sans secret.
 
 **Tests.**
@@ -222,3 +223,60 @@ NDJSON inclus). Le déploiement était pourtant annoncé `READY / PROMOTED`.
 **Règle retenue.** Une API déployée qui ne répond pas se vérifie par
 l'interface, pas par le statut du déploiement : `READY` prouve que le build
 a réussi, pas que la fonction répond.
+
+---
+
+## 2026-12-27 — Nouveau thème « Papier » et remise en route de l'API
+
+**Demande du propriétaire.** Remplacer la direction « Cahier » par une
+interface **proche de ChatGPT ou Claude**, en gardant un fond papier chaud et
+une lecture confortable. En parallèle, les appels `/api/coder/history` et
+`/api/coder/data` répondaient 500.
+
+**Le thème « Papier ».** `frontend/src/app/globals.css` est réécrit : fond
+ivoire `#faf8f4` avec halo chaud et grain de papier discret, cartes blanches
+qui flottent, encre presque noire et chaude `#211f1c`, accent terre cuite
+`#bf5b3c` réservé aux marques actives, aux avertissements et au curseur.
+La réglure et la marge rouge disparaissent ; les rayons passent de 4 px à
+12–26 px, les libellés et pastilles sont arrondis. Les **réponses de Monco**
+sont désormais composées **à plat sur le papier, en serif**, et non dans une
+bulle encadrée : c'est le point de bascule le plus visible. Le mode sombre
+devient un charbon chaud (`#1c1b19`) au lieu du bleu nuit. `icon.svg` et
+`manifest.webmanifest` suivent la nouvelle palette.
+
+**La panne de l'API — diagnostic.** La passerelle Next.js répondait
+correctement 401 hors session : le problème était donc en amont. En interrogeant
+l'API de production depuis la base Supabase (le bac à sable n'a pas accès à
+`*.vercel.app`), la réponse est arrivée : `x-vercel-error:
+FUNCTION_INVOCATION_FAILED` sur **toutes** les routes, y compris la sonde
+publique `/api/health`. La fonction crashait **au chargement du module** —
+le `require('@nestjs/core')` était exécuté en haut du fichier, hors du
+`try/catch`, et l'erreur devenait un 500 muet de la plateforme.
+
+- `backend/api/[...path].js` : plus aucun `require` applicatif au chargement ;
+  les dépendances ne sont chargées qu'au premier appel, dans un `try/catch`.
+  Une fonction mal assemblée rend désormais `503` + un JSON qui explique la
+  panne au lieu de crasher. Deux tests (`backend/test/entry.test.js`) verrouillent
+  les deux cas.
+- `backend/vercel.json` : `buildCommand` explicite (`npm run build`) pour que
+  la compilation TypeScript soit faite par Vercel, `includeFiles: "dist/**"`
+  conservé.
+
+**Autres corrections.**
+
+- `backend/src/supabase/supabase.service.ts` : une panne de la base ne
+  ressemblem plus à une panne de l'API. Réseau coupé → 503 « Base de données
+  injoignable » ; clé refusée → 503 ; requête rejetée en amont → 502. Le
+  détail reste dans les journaux du serveur, pas dans la réponse.
+- `frontend/src/app/api/coder/[...path]/route.ts` : une API injoignable
+  renvoie 502 avec un message lisible au lieu d'une page 500 opaque ; les
+  réponses en erreur de l'API sont tracées côté serveur.
+- `backend/src/chat/chat.service.ts` : la consigne « écris le code puis
+  appelle toujours `log_task` » n'était **jamais appliquée** — `wrote` restait
+  à `false` et `logged` n'était jamais positionné, donc le rappel à l'élève ne
+  partait jamais. Les deux drapeaux sont maintenant alimentés, et un filet de
+  sécurité note la tâche même si le tour s'interrompt avant.
+- `docs/STYLE.md` : la direction retenue est « Papier » ; « Cahier » est
+  documentée comme remplacée, avec le tableau de correspondance.
+
+**Tests.** 44 (legacy) + 17 (backend) + 12 (frontend) = **73**, 0 échec.
