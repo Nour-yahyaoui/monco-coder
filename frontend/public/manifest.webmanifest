@@ -5,8 +5,8 @@
   "start_url": "/chat",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f4efe3",
-  "theme_color": "#f4efe3",
+  "background_color": "#faf8f4",
+  "theme_color": "#faf8f4",
   "lang": "fr",
   "icons": [
     {

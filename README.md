@@ -190,8 +190,8 @@ qui expire.
 
 ### Documentation
 
-- `docs/STYLE.md` — la direction visuelle retenue (« Cahier ») et les deux
-  directions écartées.
+- `docs/STYLE.md` — la direction visuelle retenue (« Papier ») et les directions
+  écartées.
 - `NOTES.md` — journal chronologique du projet.
 
 ### Déploiement

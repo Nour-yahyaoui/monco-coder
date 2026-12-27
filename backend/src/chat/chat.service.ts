@@ -109,6 +109,10 @@ export class ChatService {
         try {
           output = await this.runTool(call.name, call.arguments, owner, session, emit);
           used.push(call.name);
+          // On retient ce qui a vraiment réussi : un code écrit doit toujours
+          // être suivi d'une tâche notée, sinon la consigne n'est pas tenue.
+          if (call.name === 'write_file') wrote = true;
+          if (call.name === 'log_task') logged = true;
         } catch (e) {
           // L'outil a échoué (quota, chemin refusé…) : on le dit à l'élève
           // au lieu de laisser croire que tout a fonctionné.
@@ -120,6 +124,16 @@ export class ChatService {
     }
 
     reply ||= "Je me suis arrêté avant de finir. Écris « continue ».";
+
+    // Filet de sécurité : si Monco a écrit du code sans noter la tâche
+    // (budget de tours épuisé, modèle distract), on la note quand même.
+    if (wrote && !logged) {
+      const title = 'Code écrit — récapitulatif à compléter';
+      const missing = 'Monco n’a pas détaillé ce qui reste à faire.';
+      await this.data.logTask(owner, session, title, false, missing);
+      emit({ type: 'task', title, done: false, missing });
+    }
+
     await this.data.addMessages(owner, session, [
       { role: 'user', content: message },
       { role: 'assistant', content: reply },

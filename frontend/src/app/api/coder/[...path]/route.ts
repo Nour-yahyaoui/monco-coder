@@ -40,15 +40,35 @@ async function proxy(req: NextRequest, ctx: Ctx): Promise<Response> {
   }
 
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-  const upstream = await fetch(url, {
-    method: req.method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: hasBody ? await req.text() : undefined,
-    cache: 'no-store',
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(url, {
+      method: req.method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: hasBody ? await req.text() : undefined,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(120000),
+    });
+  } catch (e) {
+    // L'API injoignable n'est pas une erreur du navigateur : on le dit.
+    console.error(`Monco Coder — appel API impossible (${target}) :`, e);
+    return NextResponse.json(
+      { error: `API Monco Coder injoignable : ${(e as Error).message}` },
+      { status: 502 },
+    );
+  }
+
+  if (!upstream.ok) {
+    // Le corps amont est renvoyé tel quel à l'élève ; on garde une trace
+    // côté serveur pour diagnostiquer sans exposer de détail au navigateur.
+    const detail = await upstream.clone().text().catch(() => '');
+    console.error(
+      `Monco Coder — ${req.method} ${target} répond ${upstream.status} : ${detail.slice(0, 300)}`,
+    );
+  }
 
   const headers = new Headers();
   const contentType = upstream.headers.get('content-type');

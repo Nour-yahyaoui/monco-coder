@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { config, dbEnabled } from '../config';
 
 /**
@@ -7,6 +7,7 @@ import { config, dbEnabled } from '../config';
  */
 @Injectable()
 export class SupabaseService {
+  private readonly log = new Logger(SupabaseService.name);
   private readonly base = config.supabaseUrl;
   private headers(): Record<string, string> {
     return {
@@ -29,13 +30,27 @@ export class SupabaseService {
 
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     this.ensure();
-    const r = await fetch(`${this.base}/rest/v1/${path}`, {
-      ...init,
-      headers: { ...this.headers(), ...(init.headers as Record<string, string> | undefined) },
-    });
+    let r: Response;
+    try {
+      r = await fetch(`${this.base}/rest/v1/${path}`, {
+        ...init,
+        headers: { ...this.headers(), ...(init.headers as Record<string, string> | undefined) },
+        signal: init.signal ?? AbortSignal.timeout(15000),
+      });
+    } catch (e) {
+      // Réseau coupé ou base injoignable : ce n'est pas une faute de l'élève.
+      this.log.error(`PostgREST injoignable sur ${path} : ${(e as Error).message}`);
+      throw new ServiceUnavailableException('Base de données injoignable.');
+    }
     if (!r.ok) {
       const detail = await r.text().catch(() => '');
-      throw new Error(`PostgREST ${r.status} sur ${path} : ${detail.slice(0, 200)}`);
+      this.log.error(`PostgREST ${r.status} sur ${path} : ${detail.slice(0, 300)}`);
+      // 401/403 : la clé de service est refusée. 4xx/5xx : la requête est
+      // rejetée en amont. Dans les deux cas, l'API ne doit pas répondre 500.
+      if (r.status === 401 || r.status === 403) {
+        throw new ServiceUnavailableException('Base de données inaccessible (clé refusée).');
+      }
+      throw new BadGatewayException(`Base de données : erreur ${r.status} sur ${path}.`);
     }
     if (r.status === 204) return undefined as T;
     const text = await r.text();
@@ -45,13 +60,22 @@ export class SupabaseService {
   /** Nombre de lignes correspondant à une requête (en-tête Content-Range). */
   async count(path: string): Promise<number> {
     this.ensure();
-    const r = await fetch(`${this.base}/rest/v1/${path}`, {
-      headers: { ...this.headers(), Prefer: 'count=exact', Range: '0-0' },
-    });
-    if (!r.ok) return 0;
-    const range = r.headers.get('content-range') || '';
-    const total = Number(range.split('/')[1] ?? '0');
-    return Number.isFinite(total) ? total : 0;
+    try {
+      const r = await fetch(`${this.base}/rest/v1/${path}`, {
+        headers: { ...this.headers(), Prefer: 'count=exact', Range: '0-0' },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!r.ok) {
+        this.log.warn(`Comptage impossible sur ${path} (${r.status}).`);
+        return 0;
+      }
+      const range = r.headers.get('content-range') || '';
+      const total = Number(range.split('/')[1] ?? '0');
+      return Number.isFinite(total) ? total : 0;
+    } catch (e) {
+      this.log.warn(`Comptage impossible sur ${path} : ${(e as Error).message}`);
+      return 0;
+    }
   }
 
   async insert<T>(table: string, rows: unknown[]): Promise<void> {
