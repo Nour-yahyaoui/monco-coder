@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { config } from '../config';
-import { DataService } from '../data/data.service';
-import { FilesService, safePath } from '../files/files.service';
-import { NvidiaService, ChatMessage } from '../nvidia/nvidia.service';
-import { QuotaService } from '../quota/quota.service';
+import { config } from '../config.js';
+import { DataService } from '../data/data.service.js';
+import { FilesService, safePath } from '../files/files.service.js';
+import { NvidiaService, ChatMessage } from '../nvidia/nvidia.service.js';
+import { QuotaService } from '../quota/quota.service.js';
 
 export type ChatEvent =
   | { type: 'delta'; text: string }

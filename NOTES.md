@@ -280,3 +280,47 @@ le `require('@nestjs/core')` était exécuté en haut du fichier, hors du
   documentée comme remplacée, avec le tableau de correspondance.
 
 **Tests.** 44 (legacy) + 17 (backend) + 12 (frontend) = **73**, 0 échec.
+
+---
+
+## 2026-12-27 — L'API passe en ESM (le vrai remède)
+
+**Le_chainon manquant.** Le correctif précédent (JSON explicatif au lieu d'un
+écrasement muet) a enfin rendu la panne lisible : la fonction répondait
+
+```
+require() of ES Module /var/task/backend/node_modules/@nestjs/core/index.js
+from /var/task/backend/api/[...path].js not supported.
+```
+
+Autrement dit, NestJS 12 — comme `jose` — n'existe **qu'en modules ESM**, et
+le runtime Node de la fonction Vercel ne sait pas charger un module ESM depuis
+un fichier CommonJS (`require(esm)` n'existe qu'à partir de Node 20.19 /
+22.12). Aucun réglage de version ne pouvait régler ça : la version de Node est
+un réglage du projet Vercel, pas du dépôt.
+
+**La décision.** Le backend est compilé **en ESM natif** (`module: node16`),
+et non plus en CommonJS :
+
+- `backend/package.json` passe en `"type": "module"` ; `dist/` reçoit aussi
+  son marqueur ESM (`backend/scripts/finalize-dist.cjs`) pour que la fonction
+  déployée soit correcte même sans le `package.json` racine ;
+- les imports relatifs de `backend/src` portent leur extension (exigence de
+  TypeScript en `node16`) ;
+- `backend/src/bootstrap.ts` factorise la création de l'application NestJS,
+  partagée par le serveur autonome (`main.ts`) et la fonction serverless ;
+- `backend/api/[...path].js` devient un module ESM : il charge
+  `dist/bootstrap.js` par `import()` dynamique, jamais par `require()` ;
+- les tests restent en CommonJS (`backend/test/package.json`) et chargent les
+  modules ESM par `import()` dynamique.
+
+Résultat : l'API démarre **sur n'importe quel runtime Node récent**, sans
+dépendre d'un réglage hors du dépôt, et le `require(esm)` n'apparaît plus
+nulle part.
+
+**Le test qui verrouille la garantie.** `backend/test/entry.test.js` vérifie
+les deux situations : l'API répond quand le module compilé est présent, et
+la fonction **explique son échec** (503 + JSON) au lieu de planter, quand la
+fonction est mal assemblée.
+
+**Tests.** 44 (legacy) + 17 (backend) + 12 (frontend) = **73**, 0 échec.

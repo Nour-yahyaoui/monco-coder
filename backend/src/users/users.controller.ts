@@ -1,7 +1,7 @@
 import { Controller, Get, Post } from '@nestjs/common';
-import { CurrentOwner } from '../auth/current-owner.decorator';
-import { Owner } from '../auth/internal-token.service';
-import { UsersService } from './users.service';
+import { CurrentOwner } from '../auth/current-owner.decorator.js';
+import { Owner } from '../auth/internal-token.service.js';
+import { UsersService } from './users.service.js';
 
 @Controller('api')
 export class UsersController {

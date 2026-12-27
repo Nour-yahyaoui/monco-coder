@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { FilesService } from './files.service';
+import { FilesService } from './files.service.js';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html',

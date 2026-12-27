@@ -2,13 +2,14 @@
   "name": "monco-coder-api",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Monco Coder — API autonome (NestJS) : comptes Google, mémoire, fichiers, chat NVIDIA.",
   "license": "MIT",
   "engines": {
     "node": "22.x"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/finalize-dist.cjs",
     "start": "node dist/main.js",
     "start:dev": "ts-node src/main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

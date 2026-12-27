@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { InternalTokenService, Owner } from './internal-token.service';
-import { UsersService } from '../users/users.service';
+import { InternalTokenService, Owner } from './internal-token.service.js';
+import { UsersService } from '../users/users.service.js';
 
 export const OWNER_KEY = 'owner';
 

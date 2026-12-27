@@ -1,10 +1,9 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { config } from './config';
+import { createApp } from './bootstrap.js';
+import { config } from './config.js';
 
-async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { cors: false });
+async function start(): Promise<void> {
+  const app = await createApp();
 
   // CORS strict : seuls les origines déclarés (le front) peuvent appeler l'API.
   app.enableCors({
@@ -20,4 +19,4 @@ async function bootstrap(): Promise<void> {
   console.log(`Monco Coder API — écoute sur http://0.0.0.0:${config.port}`);
 }
 
-void bootstrap();
+void start();

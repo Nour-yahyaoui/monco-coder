@@ -14,6 +14,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 process.env.SUPABASE_URL = 'https://sb.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key';
@@ -34,8 +35,11 @@ const serve = (handler) =>
     });
   });
 
+// Le point d'entrée est un module ESM : il se charge par `import()`.
+const loadEntry = (file) => import(pathToFileURL(file).href);
+
 test("le point d'entrée sert l'API quand le module compilé est présent", async () => {
-  const handler = require(path.join(backend, 'api', '[...path].js'));
+  const { default: handler } = await loadEntry(path.join(backend, 'api', '[...path].js'));
   const res = await serve(handler);
   assert.equal(res.status, 200);
   assert.equal(JSON.parse(res.body).ok, true);
@@ -43,19 +47,26 @@ test("le point d'entrée sert l'API quand le module compilé est présent", asyn
 
 test("le point d'entrée explique son échec au lieu de planter", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vercel-fn-'));
+  const cwd = process.cwd();
   try {
     fs.mkdirSync(path.join(tmp, 'api'));
+    // Sans le marqueur ESM, le fichier serait lu comme CommonJS.
+    fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}\n');
     fs.copyFileSync(
       path.join(backend, 'api', '[...path].js'),
       path.join(tmp, 'api', '[...path].js'),
     );
-    const handler = require(path.join(tmp, 'api', '[...path].js'));
+    // On travaille hors du dépôt : sinon le point d'entrée retrouverait le
+    // `dist/` du projet via le dossier courant et servirait quand même l'API.
+    process.chdir(tmp);
+    const { default: handler } = await loadEntry(path.join(tmp, 'api', '[...path].js'));
     const res = await serve(handler);
     assert.equal(res.status, 503);
     const body = JSON.parse(res.body);
     assert.equal(body.ok, false);
     assert.ok(body.error && body.error.length > 0, 'la panne doit être décrite');
   } finally {
+    process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

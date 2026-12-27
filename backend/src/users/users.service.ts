@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { SupabaseService } from '../supabase/supabase.service';
-import { SupabaseAuthService } from '../supabase/supabase-auth.service';
-import { Identity, Owner } from '../auth/internal-token.service';
+import { SupabaseService } from '../supabase/supabase.service.js';
+import { SupabaseAuthService } from '../supabase/supabase-auth.service.js';
+import { Identity, Owner } from '../auth/internal-token.service.js';
 
 export type UserRow = {
   id: string;

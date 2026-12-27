@@ -73,7 +73,8 @@ test.before(async () => {
   mock = createMock();
   globalThis.fetch = mock.fetchMock;
 
-  const { AppModule } = require('../dist/app.module.js');
+  // Le backend est compilé en ESM : on le charge par `import()` dynamique.
+  const { AppModule } = await import('../dist/app.module.js');
   const { NestFactory } = require('@nestjs/core');
   app = await NestFactory.create(AppModule, { logger: false });
   await app.listen(0, '127.0.0.1');
@@ -379,7 +380,11 @@ test('le chat annonce ses étapes', async () => {
 
 test('le point d’entrée serverless répond comme l’API', async () => {
   const http = require('node:http');
-  const handler = require('../api/[...path].js');
+  const { pathToFileURL } = require('node:url');
+  // Le point d'entrée est un module ESM : on le charge par `import()`.
+  const { default: handler } = await import(
+    pathToFileURL(require('node:path').join(__dirname, '..', 'api', '[...path].js')).href
+  );
   const server = http.createServer((req, res) => {
     handler(req, res).catch(() => {
       res.statusCode = 500;

@@ -8,11 +8,15 @@
 // déjà une paire (req, res) compatible avec l'instance Express de Nest, et
 // le flux NDJSON du chat reste donc réellement incrémental.
 //
-// Point de vigilance : aucun `require` applicatif n'est fait au chargement du
-// module. Si une dépendance manque dans la fonction, l'erreur doit être
-// remontée en JSON, pas provoquer un « FUNCTION_INVOCATION_FAILED » muet.
-const fs = require('fs');
-const path = require('path');
+// Le backend est compilé en ESM (NestJS 12 et `jose` n'existent qu'en ESM) :
+// le point d'entrée est donc lui aussi un module ESM, et il charge
+// l'application par `import()` — jamais par `require()`, qui échouerait sur
+// les runtimes Node trop anciens pour charger un module ESM.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Où peut se trouver le module compilé ?
@@ -22,20 +26,13 @@ const path = require('path');
  * endroits différents. Plutôt que de deviner un chemin, on cherche : une
  * API muette est bien plus coûteuse à diagnostiquer qu'une recherche.
  */
-function findAppModule() {
-  const roots = [
-    __dirname,
-    path.join(__dirname, '..'),
-    process.cwd(),
-    '/var/task',
-    '/var/task/backend',
-  ];
+function findBootstrap() {
+  const roots = [here, path.join(here, '..'), process.cwd(), '/var/task', '/var/task/backend'];
   const seen = new Set();
   for (const root of roots) {
     for (const candidate of [
-      path.join(root, 'dist', 'app.module.js'),
-      path.join(root, 'backend', 'dist', 'app.module.js'),
-      path.join(root, 'app.module.js'),
+      path.join(root, 'dist', 'bootstrap.js'),
+      path.join(root, 'backend', 'dist', 'bootstrap.js'),
     ]) {
       if (seen.has(candidate)) continue;
       seen.add(candidate);
@@ -45,28 +42,20 @@ function findAppModule() {
   return null;
 }
 
-const appModulePath = findAppModule();
+const bootstrapPath = findBootstrap();
 
 let pending = null;
 
 async function build() {
-  // Les dépendances ne sont chargées qu'ici : un module manquant produit
-  // une réponse JSON lisible au lieu d'un échec muet de la fonction.
-  const { NestFactory } = require('@nestjs/core');
-  if (!appModulePath) {
+  if (!bootstrapPath) {
     throw new Error(
-      `Module NestJS introuvable (dist/app.module.js absent). Dossier de la fonction : ${__dirname}`,
+      `Module NestJS introuvable (dist/bootstrap.js absent). Dossier de la fonction : ${here}`,
     );
   }
-  let appModule;
-  try {
-    appModule = require(appModulePath);
-  } catch (e) {
-    throw new Error(`Module NestJS illisible (${appModulePath}) : ${(e && e.message) || e}`);
-  }
-  const app = await NestFactory.create(appModule.AppModule, { logger: false });
-  await app.init();
-  return app.getHttpAdapter().getInstance();
+  // L'import est dynamique : une application absente ou cassée produit une
+  // réponse JSON lisible, jamais un échec muet de la fonction.
+  const mod = await import(pathToFileURL(bootstrapPath).href);
+  return mod.createHttpHandler();
 }
 
 async function handler(req, res) {
@@ -89,12 +78,13 @@ async function handler(req, res) {
       JSON.stringify({
         ok: false,
         error: message,
-        appModulePath,
+        bootstrapPath,
         cwd: process.cwd(),
+        node: process.version,
       }),
     );
   }
 }
 
-module.exports = handler;
-module.exports.handler = handler;
+export default handler;
+export { handler };

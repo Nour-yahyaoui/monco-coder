@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { config } from '../config';
+import { config } from '../config.js';
 
 export type ToolCall = { id: string; name: string; arguments: string };
 export type ChatMessage = {
