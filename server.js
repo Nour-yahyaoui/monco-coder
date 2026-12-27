@@ -90,10 +90,26 @@ async function whoami(token) {
   return u && u.id ? u : null;
 }
 
+// Le jeton d'accès Supabase expire vite (1 h par défaut). Un jeton de
+// rafraîchissement permet de prolonger la session sans ressaisir le mot de passe.
+async function refreshSession(refreshToken) {
+  if (!refreshToken || !AUTH_ON) return null;
+  const r = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { apikey: SB_ANON, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken })
+  });
+  if (!r.ok) return null;
+  const s = await r.json().catch(() => null);
+  if (!s || !s.access_token) return null;
+  return { access: s.access_token, refresh: s.refresh_token || refreshToken };
+}
+
 // ---------- Utilitaires ----------
 // Le jeton passe par un cookie HttpOnly : l'iframe d'aperçu (/preview/) est ainsi
 // authentifiée sans exposer le jeton dans l'URL.
 const COOKIE = 'monco_token';
+const REFRESH_COOKIE = 'monco_refresh';
 const parseCookies = (h) => Object.fromEntries(String(h || '').split(';')
   .map(c => c.trim().split('=')).filter(p => p.length === 2).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
 const tokenOf = (req) => {
@@ -101,8 +117,16 @@ const tokenOf = (req) => {
   if (h.startsWith('Bearer ')) return h.slice(7).trim();
   return parseCookies(req.headers.cookie)[COOKIE] || '';
 };
+const refreshOf = (req) => parseCookies(req.headers.cookie)[REFRESH_COOKIE] || '';
 const cookieHeader = (token, maxAge) =>
   `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+// Deux cookies : l'accès puis le rafraîchissement. Une seule réponse peut en
+// poser plusieurs, d'où l'en-tête Set-Cookie répété.
+const sessionCookies = (access, refresh, maxAge) => {
+  const list = [cookieHeader(access, maxAge)];
+  if (refresh) list.push(`${REFRESH_COOKIE}=${encodeURIComponent(refresh)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`);
+  return list;
+};
 
 // Jeton signé pour l'aperçu : l'iframe est sandboxée (origine opaque), le cookie
 // n'y arrive pas. Le jeton porte le propriétaire, le chemin et une expiration.
@@ -345,29 +369,42 @@ const handler = async (req, res) => {
     if (origin && !hostOk(origin.replace(/^https?:\/\//, ''))) return send(res, 403, { error: 'origine refusée' });
 
     // --- Auth ---
+    const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
+
+    // Session : l'access token expire vite, le jeton de rafraîchissement prolonge.
+    let user = await whoami(tokenOf(req));
+    if (!user) {
+      const fresh = await refreshSession(refreshOf(req));
+      if (fresh) {
+        user = await whoami(fresh.access);
+        if (user && !res.headersSent) {
+          res.setHeader('Set-Cookie', sessionCookies(fresh.access, fresh.refresh, SESSION_MAX_AGE));
+        }
+      }
+    }
+
     if (p === '/api/auth/signup' && req.method === 'POST') {
       const b = await readJson(req);
       if (!b.email || !b.password || String(b.password).length < 8) throw new Error('E-mail et mot de passe (8 caractères minimum) requis');
       const r = await sbAuth('/signup', { email: b.email, password: b.password });
       const tok = r.access_token || '';
       return send(res, 200, { email: b.email, confirmed: !tok },
-        'application/json', tok ? { 'Set-Cookie': cookieHeader(tok, 60 * 60 * 24 * 30) } : {});
+        'application/json', tok ? { 'Set-Cookie': sessionCookies(tok, r.refresh_token, SESSION_MAX_AGE) } : {});
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
       const b = await readJson(req);
       const r = await sbAuth('/token?grant_type=password', { email: b.email, password: b.password });
       const tok = r.access_token || '';
-      return send(res, 200, { email: b.email }, 'application/json', { 'Set-Cookie': cookieHeader(tok, 60 * 60 * 24 * 30) });
+      return send(res, 200, { email: b.email }, 'application/json', { 'Set-Cookie': sessionCookies(tok, r.refresh_token, SESSION_MAX_AGE) });
     }
     if (p === '/api/auth/logout' && req.method === 'POST') {
-      return send(res, 200, {}, 'application/json', { 'Set-Cookie': cookieHeader('', 0) });
+      return send(res, 200, {}, 'application/json', { 'Set-Cookie': [cookieHeader('', 0), `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`] });
     }
     if (p === '/api/me' && req.method === 'GET') {
-      const u = await whoami(tokenOf(req));
-      return send(res, 200, { user: u ? { id: u.id, email: u.email } : null });
+      return send(res, 200, { user: user ? { id: user.id, email: user.email } : null });
     }
 
-    const user = await whoami(tokenOf(req));
+    // Session : l'access token expire vite, le jeton de rafraîchissement prolonge.
     const owner = ownerOf(user);
     // Toute donnée personnelle exige un compte : cloisonnement par utilisateur.
     const needUser = () => { if (!user) throw Object.assign(new Error('Connecte-toi pour continuer.'), { status: 401 }); };

@@ -33,9 +33,15 @@ service, côté serveur ; le navigateur ne parle jamais directement à PostgREST
 
 ## Comptes et quotas
 
-L'authentification passe par Supabase Auth (e-mail + mot de passe). Le jeton est
-posé dans un cookie `HttpOnly` — l'aperçu, qui vit dans une iframe, est donc
-authentifié sans jamais exposer le jeton dans l'URL.
+L'authentification passe par Supabase Auth (e-mail + mot de passe, confirmation
+automatique). Le jeton est posé dans un cookie `HttpOnly` — l'aperçu, qui vit
+dans une iframe sandboxée, est donc authentifié sans jamais exposer le jeton
+dans l'URL.
+
+L'access token Supabase expire au bout d'une heure. Un second cookie `HttpOnly`
+porte le jeton de rafraîchissement : le serveur le renouvelle seul quand
+l'accès expire, et l'élève n'est pas déconnecté. Un cookie absent, falsifié ou
+expiré donne simplement une session anonyme — aucune donnée n'est renvoyée.
 
 Toutes les routes de données (`/api/data`, `/api/file`, `/api/history`, `/api/chat`,
 `/api/model`, `/api/forget`, `/preview/…`) exigent un compte et ne renvoient que
@@ -84,6 +90,15 @@ node test/run.js
 Le banc d'essai simule Supabase (PostgREST + Auth) et l'API NVIDIA, puis vérifie
 l'inscription, le cloisonnement entre deux comptes, la persistance, l'aperçu, les
 quotas, les deux thèmes et la disparition de `/api/run`.
+
+Contre un deploiement en ligne (aucun secret requis cote client) :
+
+```bash
+node test/live.js https://monco-coder.vercel.app
+```
+
+Le workflow `Smoke` (`.github/workflows/smoke.yml`) lance ce second test depuis
+GitHub Actions à chaque modification du serveur sur `master`.
 
 ## Choix de conception
 

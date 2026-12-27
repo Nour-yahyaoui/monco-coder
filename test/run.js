@@ -173,6 +173,17 @@ const cookieOf = r => (r.headers['set-cookie'] || []).map(c => c.split(';')[0]).
     console.log('\n— Déconnexion —');
     const out = await req('POST', '/api/auth/logout', { cookie: cookieA });
     ok('POST /api/auth/logout efface le cookie', /monco_token=;/.test(out.headers['set-cookie'][0]));
+
+    console.log('\n— Session longue —');
+    const cookieList = sign.headers['set-cookie'].map(c => c.split(';')[0]).join('; ');
+    ok('l’inscription pose un cookie de rafraîchissement', /monco_refresh=/.test(cookieList), cookieList);
+    const onlyRefresh = cookieList.split('; ').find(c => c.startsWith('monco_refresh='));
+    const renewed = await req('GET', '/api/me', { cookie: onlyRefresh });
+    ok('le jeton de rafraîchissement rouvre la session', json(renewed).user && json(renewed).user.email === 'a@tunisie.tn',
+      `→ ${renewed.status} ${renewed.body}`);
+    ok('la session renouvelée repose un cookie d’accès', /monco_token=/.test((renewed.headers['set-cookie'] || []).join(' ')));
+    const badRefresh = await req('GET', '/api/me', { cookie: 'monco_refresh=ref-inexistant' });
+    ok('un jeton de rafraîchissement falsifié est refusé', json(badRefresh).user === null, `→ ${badRefresh.status}`);
   } catch (e) {
     fail++; console.log('  FAIL exception :', e.message, '\n', err);
   } finally {
