@@ -8,11 +8,20 @@ Ce dépôt contient **deux applications distinctes** :
 | Dossier | Application | Déploiement | État |
 |---|---|---|---|
 | `server.js` + `public/` | Monco Coder v1 — page unique (Node sans dépendance) | [monco-coder.vercel.app](https://monco-coder.vercel.app) | en production, **inchangée** |
-| `backend/` + `frontend/` | **Monco Coder v2 — application de code séparée** (NestJS + Next.js) | projet Vercel dédié | nouveau déploiement |
+| `backend/` + `frontend/` | **Monco Coder v2 — application de code séparée** (NestJS + Next.js) | [monco-coder-web.vercel.app](https://monco-coder-web.vercel.app) | en production |
 
 La version 2 ne touche pas la version 1 : elle a ses propres tables
 (`coder_*`), son propre compte Supabase Auth, son propre modèle de session et
 sa propre direction visuelle.
+
+| Projet Vercel | Rôle | Adresse |
+|---|---|---|
+| `monco-coder-api` | API NestJS (`backend/api/[...path].js`) | `https://monco-coder-api.vercel.app` |
+| `monco-coder-web` | interface Next.js (`frontend/`) | `https://monco-coder-web.vercel.app` |
+
+Le lien entre les deux se fait par `BACKEND_URL` côté interface et
+`ALLOWED_ORIGINS` côté API. Le callback Google autorisé est
+`https://monco-coder-web.vercel.app/api/auth/callback/google`.
 
 ---
 
@@ -66,9 +75,9 @@ redirection autorisée est `{AUTH_URL}/api/auth/callback/google`.
 
 ```bash
 npm test              # application v1 — 44 cas
-npm run test:backend  # API NestJS — 12 cas
-npm run test:frontend # passerelle Next.js ↔ API — 5 cas
-npm run test:all      # les trois
+npm run test:backend  # API NestJS — 15 cas
+npm run test:frontend # passerelle Next.js ↔ API + logique de flux — 12 cas
+npm run test:all      # les trois — 71 cas
 ```
 
 Les tests de la v2 démarrent de vrais serveurs ; seules les sorties réseau
@@ -102,6 +111,28 @@ le schéma se change par migration.
   l'iframe est sandboxée (`Content-Security-Policy: sandbox allow-scripts`).
 - Quotas par élève : 60 messages par jour, 40 fichiers, 100 souvenirs,
   200 000 octets par fichier, 8 000 caractères par message.
+
+### Ergonomie du produit (version 2)
+
+- **Streaming lissé** : les fragments sont tamponnés et affichés une fois par
+  image d'animation ; seule la dernière bulle est re-rendue, le texte déjà
+  écrit n'est jamais réanalysé ni effacé. Un curseur clignotant marque la
+  fin de la bulle en cours.
+- **Étapes visibles** : avant chaque outil, l'API émet un événement `step`
+  (« J'écris index.html… ») ; l'élève voit ce que fait Monco.
+- **Arrêter / Réessayer** : un flux qui dérive s'interrompt, une réponse ratée
+  se rejoue en un geste.
+- **Défilement libre** : si l'élève remonte la page, le fil ne le force plus à
+  redescendre.
+- **Nouvelle page** : crée un fil réellement distinct (historique isolé).
+- **Fichiers modifiables** : l'élève corrige son code dans l'éditeur et
+  l'enregistre (`POST /api/file`) ; confirmation « Enregistré. ».
+- **Pas de doubles requêtes** : un chargement par fichier, jeton d'aperçu mis
+  en cache 30 minutes.
+- **320 px d'abord** : bandeau de fichiers défilant, navigation basse à
+  icônes SVG, cibles de 44 px.
+- **Erreurs parlantes** : connexion Google refusée ou déjà liée à un autre
+  compte → phrase française explicite, jamais « une erreur est survenue ».
 
 ---
 

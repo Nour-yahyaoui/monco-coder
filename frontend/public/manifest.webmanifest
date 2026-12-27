@@ -1,0 +1,19 @@
+{
+  "name": "Monco Coder",
+  "short_name": "Monco Coder",
+  "description": "Ton cahier de code avec Monco : HTML, CSS, JavaScript et Python.",
+  "start_url": "/chat",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4efe3",
+  "theme_color": "#f4efe3",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

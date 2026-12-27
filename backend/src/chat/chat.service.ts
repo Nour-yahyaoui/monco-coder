@@ -7,6 +7,7 @@ import { QuotaService } from '../quota/quota.service';
 
 export type ChatEvent =
   | { type: 'delta'; text: string }
+  | { type: 'step'; label: string }
   | { type: 'code'; path: string; content: string }
   | { type: 'task'; title: string; done: boolean; missing: string }
   | { type: 'memory'; content: string }
@@ -74,6 +75,9 @@ export class ChatService {
     let nudged = false;
     let reply = '';
 
+    // L'élève voit ce que fait Monco : pas d'écran figé pendant la réflexion.
+    emit({ type: 'step', label: 'Monco prépare sa réponse…' });
+
     for (let turn = 0; turn < 10; turn++) {
       const result = await this.nvidia.chat(model, messages, (text) => emit({ type: 'delta', text }));
       messages.push({
@@ -140,6 +144,7 @@ export class ChatService {
     if (name === 'write_file') {
       const path = safePath(String(args.path || ''));
       const content = String(args.content || '');
+      emit({ type: 'step', label: `Monco écrit ${path}…` });
       await this.files.write(owner, path, content);
       emit({ type: 'code', path, content });
       return `Fichier écrit : ${path}`;
@@ -147,6 +152,7 @@ export class ChatService {
 
     if (name === 'save_memory') {
       const content = String(args.content || '').trim();
+      emit({ type: 'step', label: 'Monco note un souvenir…' });
       await this.data.addMemory(owner, content);
       emit({ type: 'memory', content });
       return 'Souvenir enregistré.';
@@ -156,6 +162,7 @@ export class ChatService {
       const title = String(args.title || '').trim();
       const done = Boolean(args.done);
       const missing = String(args.missing || '');
+      emit({ type: 'step', label: 'Monco met la tâche à jour…' });
       await this.data.logTask(owner, session, title, done, missing);
       emit({ type: 'task', title, done, missing });
       return 'Tâche notée.';

@@ -108,7 +108,73 @@ si l'éditeur ne charge pas.
 
 ---
 
-## 3. « Ardoise » — écartée
+## 3. Raffinement 2026-12-27 — le geste de l'élève (streaming, fichiers, navigation)
+
+Cette passe ne change pas la direction « Cahier » : elle **précise le geste**.
+Ce qui compte n'est plus « à quoi ça ressemble » mais « ce que l'élève ressent
+quand le code arrive, quand il le corrige, quand il passe à la page suivante ».
+
+### 3.1 Le streaming sans à-coup
+
+Le flux NVIDIA arrive fragment par fragment. Redessiner tout le fil à chaque
+fragment faisait ramer le navigateur et recalculer l'analyse Markdown des
+bulles déjà écrites. La règle retenue :
+
+- les fragments sont **accumulés dans un tampon** et vidés une seule fois par
+  image d'animation (`requestAnimationFrame`) ;
+- **seule la dernière bulle est re-rendue** ; les réponses précédentes ne sont
+  jamais réanalysées ;
+- le texte streamé **reste à l'écran** quand le tour se termine (on ne le
+  remplace pas par une version « finale » différente) ;
+- un **curseur clignotant** marque la fin de la bulle pendant que le texte
+  arrive, puis disparaît à la fin du tour ;
+- les **étapes visibles** (« Je lis le fichier… », « J'écris index.html… »)
+  précèdent le texte : l'élève sait ce que fait Monco au lieu de deviner.
+
+### 3.2 Les gestes qui manquaient
+
+| Geste | Avant | Après |
+|---|---|---|
+| Arrêter une réponse qui dérape | impossible | bouton **Arrêter**, le flux est avorté proprement |
+| Rejouer une réponse ratée | impossible | bouton **Réessayer** sous la bulle, qui rejoue la question |
+| Descendre en cours de lecture | forcé | le fil **ne suit plus** si l'élève a remonté |
+| Ralentir la génération | rien | message « Monco réfléchit… » après 6 s sans contenu |
+| Page suivante | repartait dans la même conversation | **Nouvelle page** = nouveau fil, historique isolé |
+| Corriger un fichier | lecture seule | l'éditeur est **modifiable**, avec **Enregistrer** et retour « Enregistré. » |
+
+### 3.3 L'ergonomie à 320 px
+
+- Les fichiers du projet deviennent un **bandeau défilant horizontal** de
+  pastilles monospace (pas de menu déroulant : impossible à rater au doigt) ;
+- la navigation basse utilise des **icônes SVG traits** (1,5 px) dessinées pour
+  le produit, plus cohérentes que les glyphes de caractères ; chaque icône a
+  son étiquette, la destination active est marquée par `aria-current` ;
+- l'onglet « Coder » affiche le quota du jour (`12/60`) et l'onglet
+  « Fichiers » le nombre de fichiers : l'élève voit où il en est sans ouvrir
+  un panneau ;
+- l'éditeur Monaco **ne bloque jamais la page** : un `<textarea>` monospace
+  s'affiche d'abord et Monaco le remplace quand il est prêt.
+
+### 3.4 Les erreurs qu'on ne laisse plus passer
+
+- **OAuth** : un message clair en français pour chaque cas
+  (`OAuthAccountNotLinked`, `AccessDenied`, `Configuration`…), sinon
+  « La connexion a échoué. Réessaie. » ;
+- **Fichiers** : plus de double requête — un jeton d'aperçu mis en cache
+  30 minutes, un seul chargement par fichier (les requêtes obsolètes sont
+  ignorées grâce à un jeton d'incrément) ;
+- **Favicon et manifeste** : `icon.svg` (cahier à marge rouge) et
+  `manifest.webmanifest` pour l'installation sur l'écran d'accueil.
+
+### 3.5 Ce qui ne change pas
+
+Pas de dégradé d'accentuation, pas d'ombre colorée, pas d'emoji décoratif.
+Pas d'exécution de code côté serveur. Le code et les identifiants restent en
+anglais ; le texte destiné à l'élève reste en français.
+
+---
+
+## 4. « Ardoise » — écartée
 
 **Nature.** Le tableau noir de la classe : fond ardoise `#141a17`, craie
 blanche, bleu de craie pour les schémas, écriture manuscrite pour les titres.
@@ -125,7 +191,7 @@ une cahier posé le soir, pas comme un tableau.
 
 ---
 
-## 4. « Console de labo » — écartée
+## 5. « Console de labo » — écartée
 
 **Nature.** Console d'instrument de laboratoire : noir profond, néon vert et
 cyan, tout en monospace, grilles techniques, jauges et voyants.
@@ -141,7 +207,7 @@ contrainte « un seul mode » : une console affiche toujours de multiples
 
 ---
 
-## 5. Ce qui ne change pas
+## 6. Ce qui ne change pas
 
 - **Interface en français** (règle de la maison).
 - **Aucun dégradé, aucune ombre portée colorée, aucun emoji** dans l'interface.
@@ -152,7 +218,7 @@ contrainte « un seul mode » : une console affiche toujours de multiples
 
 ---
 
-## 6. Où le système est codé
+## 7. Où le système est codé
 
 | Fichier | Rôle |
 |---|---|
@@ -161,6 +227,9 @@ contrainte « un seul mode » : une console affiche toujours de multiples
 | `frontend/src/components/ThemeToggle.tsx` | bascule clair/sombre (mémorisée) |
 | `frontend/src/components/BottomNav.tsx` | navigation basse, marque rouge active |
 | `frontend/src/components/TopBar.tsx` | mot-symbole et trait de stylo |
+| `frontend/src/components/Icons.tsx` | icônes SVG traits du produit (1,5 px, 24 px) |
+| `frontend/src/components/ChatView.tsx` | fil de discussion, streaming, étapes, arrêt/retry |
+| `frontend/src/components/CodeWorkspace.tsx` | fichiers modifiables, aperçu, enregistrement |
 
 Les valeurs de palette sont des variables CSS : un seul endroit à modifier
 pour ajuster le système.

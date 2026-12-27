@@ -172,3 +172,21 @@ test('les fichiers restent cloisonnés par compte', async () => {
   assert.ok(body.files.includes('index.html'));
   assert.equal(body.user.email, 'eleve@ecole.tn');
 });
+
+test('une modification d’élève est enregistrée par la passerelle', async () => {
+  const cookie = await sessionCookie();
+  const res = await fetch(`http://127.0.0.1:${WEB_PORT}/api/coder/file`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({ path: 'corrige.html', content: '<h1>Corrigé</h1>' }),
+  });
+  assert.equal(res.status, 201);
+  const body = await res.json();
+  assert.equal(body.path, 'corrige.html');
+
+  const read = await fetch(`http://127.0.0.1:${WEB_PORT}/api/coder/file?path=corrige.html`, {
+    headers: { Cookie: cookie },
+  });
+  const data = await read.json();
+  assert.equal(data.code, '<h1>Corrigé</h1>');
+});

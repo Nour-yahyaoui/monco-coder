@@ -38,6 +38,15 @@ export class DataController {
     return { code: content };
   }
 
+  /** Sauvegarde faite par l'élève dans l'éditeur : mêmes garde-fous. */
+  @Post('file')
+  async saveFile(@CurrentOwner() owner: Owner, @Body() body: { path?: string; content?: string }) {
+    const path = safePath(String(body.path || ''));
+    const content = String(body.content || '');
+    await this.files.write(owner.id, path, content);
+    return { path, bytes: Buffer.byteLength(content, 'utf8') };
+  }
+
   @Get('preview-token')
   async previewToken(@CurrentOwner() owner: Owner, @Query('path') path: string) {
     const safe = safePath(path);
