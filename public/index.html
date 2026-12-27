@@ -1,0 +1,145 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monco</title><script src="https://cdn.tailwindcss.com/3.4.17"></script><style>body{background:#f6f9ff;color:#14213d;font-family:system-ui,sans-serif}.line{border-left:3px solid #e5484d}</style><link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet"><link rel="stylesheet" href="/theme.css"><script>document.documentElement.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')</script></head><body class="h-screen flex flex-col"><nav class="flex gap-4 items-baseline p-4 border-b border-blue-200 bg-white"><b class="text-2xl text-blue-800">Monco</b><a href="/" class="underline">Discussion</a><a href="/data" class="underline">Mémoire et tâches</a></nav>
+<main>
+  <section id="chat">
+    <div id="log"></div>
+    <div id="chips">
+      <button>Fais une calculatrice élégante en HTML, CSS et JS</button>
+      <button>Explique-moi le tri à bulles avec un code Python</button>
+      <button>Crée un quiz sur les tableaux</button>
+    </div>
+    <div id="composer">
+      <textarea id="input" rows="1" placeholder="Demande à Monco…" aria-label="Message"></textarea>
+      <div class="row"><button id="open">&lt;/&gt; Code</button><button id="new">+ Nouveau</button><span>Entrée pour envoyer</span><button id="go">Envoyer</button></div>
+    </div>
+  </section>
+  <div id="drag" title="Glisser pour redimensionner"></div>
+  <aside id="side">
+    <header><div id="tabs"></div><button id="full">⛶ Plein écran</button><button id="close" aria-label="Fermer">✕</button></header>
+    <div id="bar">
+      <div id="views"><button data-v="code">Code</button><button data-v="split">Côte à côte</button><button data-v="preview">Aperçu</button></div>
+      <span id="status" role="status"></span>
+      <button id="reload">↻ Actualiser</button><button id="exec">▶ Exécuter</button><button id="copy">Copier</button>
+    </div>
+    <div id="panes"><div id="editor"></div><iframe id="frame" sandbox="allow-scripts" title="Aperçu"></iframe></div>
+    <pre id="out" hidden></pre>
+  </aside>
+</main>
+<script>{const b=document.createElement('button');b.id='mode';b.title='Mode clair ou sombre';b.setAttribute('aria-label',b.title);b.textContent='◐';
+b.onclick=()=>{const t=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=localStorage.theme=t;dispatchEvent(new Event('theme'))};
+document.querySelector('nav').append(b)}</script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let session = localStorage.session ||= crypto.randomUUID();
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+const LANG = { js: 'javascript', py: 'python', html: 'html', css: 'css', json: 'json', md: 'markdown' };
+const code = {}; let active = '', editor, view = innerWidth < 900 ? 'code' : 'split';
+
+const monacoTheme = () => document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark';
+require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
+require(['vs/editor/editor.main'], () => {
+  editor = monaco.editor.create($('editor'), { theme: monacoTheme(), readOnly: true, automaticLayout: true, fontSize: 14, minimap: { enabled: false }, wordWrap: 'on', padding: { top: 12 } });
+  render();
+});
+addEventListener('theme', () => editor && monaco.editor.setTheme(monacoTheme()));
+
+// HTML à prévisualiser : le fichier actif, sinon l'index.html de son dossier
+function target() {
+  if (active.endsWith('.html')) return active;
+  if (!active.endsWith('.css') && !active.endsWith('.js')) return '';
+  const index = active.slice(0, active.lastIndexOf('/') + 1) + 'index.html';
+  return index in code ? index : '';
+}
+function preview() { if (target() && !$('go').disabled) $('frame').src = '/preview/' + target() + '?t=' + Date.now(); }
+function layout() {
+  const can = !!target(), v = can ? view : 'code';
+  $('panes').dataset.v = v;
+  for (const b of $('views').children) { b.classList.toggle('on', b.dataset.v === v); b.disabled = !can && b.dataset.v !== 'code'; }
+  $('reload').hidden = !can;
+  $('exec').hidden = !/\.(py|js)$/.test(active);
+}
+function select(f) { active = f; $('out').hidden = true; render(); preview(); }
+function panel(on) { document.body.classList.toggle('open', on); if (!on) full(false); }
+function full(on) { $('side').classList.toggle('full', on); $('full').textContent = on ? '⤡ Réduire' : '⛶ Plein écran'; }
+function render() {
+  $('tabs').replaceChildren(...Object.keys(code).map(f => {
+    const b = document.createElement('button'); b.textContent = f; b.className = f === active ? 'on' : '';
+    b.onclick = () => select(f); return b;
+  }));
+  layout();
+  if (!editor || !active) return;
+  const model = editor.getModel();
+  monaco.editor.setModelLanguage(model, LANG[active.split('.').pop()] || 'plaintext');
+  if (model.getValue() !== code[active]) { model.setValue(code[active]); if ($('go').disabled) editor.revealLine(model.getLineCount()); }
+}
+
+// Markdown minimal : tout est échappé avant d'ajouter les balises
+function md(t) {
+  const esc = t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return esc.split('```').map((part, i) => i % 2 ? '<pre>' + part.replace(/^.*\n/, '') + '</pre>'
+    : part.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/^#{1,4} (.+)$/gm, '<strong>$1</strong>').replace(/^\s*[-*] /gm, '• ')).join('');
+}
+function add(role, text) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + role; d.innerHTML = md(text); $('log').append(d); $('log').scrollTop = $('log').scrollHeight; return d;
+}
+async function sendMsg() {
+  const message = $('input').value.trim(); if (!message || $('go').disabled) return;
+  add('user', message); $('input').value = ''; $('input').style.height = ''; $('go').disabled = true;
+  const bubble = add('assistant', 'Monco réfléchit…'); bubble.classList.add('wait'); let text = '';
+  const say = t => { const log = $('log'), stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80; bubble.classList.remove('wait'); bubble.innerHTML = md(t); if (stick) log.scrollTop = log.scrollHeight; };
+  const handle = e => {
+    if (e.type === 'text') say(text += e.text);
+    if (e.type === 'code') { code[e.file] = e.code; active = e.file; panel(true); $('status').textContent = 'Écriture de ' + e.file + '…'; render(); }
+    if (e.type === 'done') { say(e.reply); $('status').textContent = ''; }
+    if (e.type === 'error' || e.error) { say(e.error); $('status').textContent = ''; }
+  };
+  try {
+    const r = await post('/api/chat', { session, message });
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      const lines = (buf + value).split('\n'); buf = lines.pop();
+      lines.filter(Boolean).forEach(l => handle(JSON.parse(l)));
+    }
+    if (buf) handle(JSON.parse(buf));
+  } catch { say('La connexion a été coupée. Vérifie le terminal.'); }
+  $('go').disabled = false; bubble.classList.remove('wait'); $('status').textContent = ''; preview();
+}
+async function openSaved() {
+  panel(true);
+  const { files } = await (await fetch('/api/data')).json();
+  for (const f of files) code[f] = (await (await fetch('/api/file?path=' + encodeURIComponent(f))).json()).code;
+  if (!active) active = files.find(f => f.endsWith('.html')) || files[0] || '';
+  if (!active) $('status').textContent = 'Aucun fichier. Demande à Monco de coder.';
+  render(); preview();
+}
+$('go').onclick = sendMsg;
+$('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } };
+$('input').oninput = e => { e.target.style.height = ''; e.target.style.height = Math.min(e.target.scrollHeight, 180) + 'px'; };
+$('new').onclick = () => { session = localStorage.session = crypto.randomUUID(); $('log').replaceChildren(); panel(false); };
+$('open').onclick = openSaved;
+$('close').onclick = () => panel(false);
+$('full').onclick = () => full(!$('side').classList.contains('full'));
+addEventListener('keydown', e => { if (e.key === 'Escape') full(false); });
+for (const b of $('views').children) b.onclick = () => { view = b.dataset.v; layout(); preview(); };
+$('reload').onclick = preview;
+$('copy').onclick = async () => { await navigator.clipboard.writeText(code[active] || ''); $('copy').textContent = 'Copié ✓'; setTimeout(() => $('copy').textContent = 'Copier', 1500); };
+$('drag').onpointerdown = e => {
+  e.target.setPointerCapture(e.pointerId);
+  e.target.onpointermove = m => $('side').style.width = Math.min(80, Math.max(30, 100 - m.clientX / innerWidth * 100)) + '%';
+  e.target.onpointerup = () => e.target.onpointermove = null;
+};
+$('exec').onclick = async () => {
+  $('out').hidden = false; $('out').textContent = 'Exécution…';
+  const r = await (await post('/api/run', { file: active })).json(); $('out').textContent = r.output || r.error;
+};
+document.querySelectorAll('#chips button').forEach(b => b.onclick = () => { $('input').value = b.textContent; sendMsg(); });
+const picker = document.createElement('select'); picker.id = 'model'; picker.setAttribute('aria-label', 'Modèle'); document.querySelector('nav').append(picker);
+fetch('/api/models').then(r => r.json()).then(({ current, list }) => {
+  picker.replaceChildren(...[...new Set([current, ...list])].map(m => new Option(m, m))); picker.value = current;
+}).catch(() => picker.remove());
+picker.onchange = () => post('/api/model', { model: picker.value });
+fetch('/api/history?session=' + session).then(r => r.json()).then(h => h.forEach(m => add(m.role, m.content)));
+</script></body></html>

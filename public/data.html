@@ -1,0 +1,25 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monco</title><script src="https://cdn.tailwindcss.com/3.4.17"></script><style>body{background:#f6f9ff;color:#14213d;font-family:system-ui,sans-serif}.line{border-left:3px solid #e5484d}</style><link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet"><link rel="stylesheet" href="/theme.css"><script>document.documentElement.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')</script></head><body><nav class="flex gap-4 items-baseline p-4 border-b border-blue-200 bg-white"><b class="text-2xl text-blue-800">Monco</b><a href="/" class="underline">Discussion</a><a href="/data" class="underline">Mémoire et tâches</a></nav>
+<main class="max-w-3xl mx-auto p-4 space-y-6">
+  <section><h2 class="text-xl font-semibold mb-2">Mémoire</h2><ul id="mem" class="space-y-2"></ul></section>
+  <section><h2 class="text-xl font-semibold mb-2">Tâches de code</h2><ul id="tasks" class="space-y-2"></ul></section>
+</main>
+<script>
+const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+async function load() {
+  const d = await (await fetch('/api/data')).json();
+  mem.replaceChildren(...d.memory.map(m => {
+    const li = el('li', '', 'bg-white line p-3 rounded flex justify-between gap-3'), b = el('button', 'Oublier', 'underline text-red-700');
+    b.onclick = async () => { await fetch('/api/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id }) }); load(); };
+    li.append(el('span', m.content), b); return li;
+  }));
+  tasks.replaceChildren(...d.tasks.map(t => {
+    const li = el('li', '', 'bg-white line p-3 rounded');
+    li.append(el('b', `#${t.id} ${t.title} (${t.status.replace('_', ' ')})`), el('p', 'Fait : ' + t.done), el('p', 'Manque : ' + t.missing)); return li;
+  }));
+  if (!d.memory.length) mem.append(el('li', 'Rien encore. Dis à Monco : « retiens que… »'));
+  if (!d.tasks.length) tasks.append(el('li', 'Aucune tâche. Demande à Monco de coder quelque chose.'));
+}
+load();
+</script><script>{const b=document.createElement('button');b.id='mode';b.title='Mode clair ou sombre';b.setAttribute('aria-label',b.title);b.textContent='◐';
+b.onclick=()=>{const t=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=localStorage.theme=t;dispatchEvent(new Event('theme'))};
+document.querySelector('nav').append(b)}</script></body></html>
