@@ -5,6 +5,7 @@ const tables = { monco_memory: [], monco_messages: [], monco_tasks: [], monco_fi
 let seq = 1;
 const USERS = { 'user-a': 'a@tunisie.tn', 'user-b': 'b@tunisie.tn' };
 const TOKENS = { 'tok-a': 'user-a', 'tok-b': 'user-b' };
+const REFRESH = { 'ref-a': 'user-a', 'ref-b': 'user-b' };
 
 function parse(url) {
   const u = new URL(url, 'http://x');
@@ -45,13 +46,24 @@ const server = http.createServer(async (req, res) => {
   // --- Auth ---
   if (url.pathname.startsWith('/auth/v1')) {
     const last = url.pathname.split('/').pop();
-    if (last === 'signup' || last === 'token') {
+    const grant = url.searchParams.get('grant_type');
+    if (last === 'signup' || (last === 'token' && grant === 'password')) {
       const body = JSON.parse((await readBody(req)) || '{}');
       const email = body.email || 'x@tunisie.tn';
       const uid = 'user-' + email[0];
       const token = 'tok-' + email[0];
       TOKENS[token] = uid; USERS[uid] = email;
-      return send(200, { access_token: token, token_type: 'bearer', user: { id: uid, email } });
+      REFRESH['ref-' + email[0]] = uid;
+      return send(200, { access_token: token, refresh_token: 'ref-' + email[0], token_type: 'bearer', user: { id: uid, email } });
+    }
+    // Rafraîchissement : un jeton de rafraîchissement rend un nouvel access token.
+    if (last === 'token' && grant === 'refresh_token') {
+      const body = JSON.parse((await readBody(req)) || '{}');
+      const uid = REFRESH[body.refresh_token];
+      if (!uid) return send(400, { error: 'invalid_grant' });
+      const token = 'tok-' + uid.replace('user-', '') + '-' + Date.now();
+      TOKENS[token] = uid;
+      return send(200, { access_token: token, refresh_token: body.refresh_token, token_type: 'bearer' });
     }
     if (url.pathname === '/auth/v1/user') {
       const token = (req.headers.authorization || '').replace('Bearer ', '');

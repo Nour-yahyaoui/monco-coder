@@ -1,0 +1,29 @@
+name: Smoke
+
+# Test de bout en bout contre le déploiement en ligne.
+# Le bac à sable de l'agent ne peut pas joindre vercel.app ; le runner GitHub, si.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL à tester"
+        required: false
+        default: "https://monco-coder.vercel.app"
+  push:
+    branches: [master]
+    paths:
+      - 'server.js'
+      - 'public/**'
+      - 'api/**'
+      - 'test/live.js'
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test en ligne
+        run: node test/live.js "${{ github.event.inputs.url || 'https://monco-coder.vercel.app' }}"
