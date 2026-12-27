@@ -1,0 +1,46 @@
+name: Tests
+
+# Suite complète : application d'origine, API NestJS et passerelle Next.js.
+on:
+  push:
+    branches: [master, 'arena/**']
+    paths:
+      - 'server.js'
+      - 'public/**'
+      - 'api/**'
+      - 'test/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'package.json'
+  pull_request:
+    paths:
+      - 'server.js'
+      - 'public/**'
+      - 'api/**'
+      - 'test/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'package.json'
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Application d'origine
+        run: node test/run.js
+      - name: API NestJS
+        working-directory: backend
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+      - name: Passerelle Next.js
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm test
