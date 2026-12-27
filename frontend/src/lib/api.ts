@@ -5,6 +5,7 @@
 
 export type ChatEvent =
   | { type: 'delta'; text: string }
+  | { type: 'step'; label: string }
   | { type: 'code'; path: string; content: string }
   | { type: 'task'; title: string; done: boolean; missing: string }
   | { type: 'memory'; content: string }
@@ -60,6 +61,10 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as T;
 }
+
+/** Sauvegarde d'un fichier modifié par l'élève. */
+export const saveFile = (path: string, content: string) =>
+  apiPost<{ path: string; bytes: number }>('/file', { path, content });
 
 /** Lit le flux NDJSON du chat et renvoie chaque événement au fur et à mesure. */
 export async function streamChat(

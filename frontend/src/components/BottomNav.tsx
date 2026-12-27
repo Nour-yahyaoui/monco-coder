@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { AccountIcon, FilesIcon, MemoryIcon, PenIcon } from './Icons';
 
 const TABS = [
-  { href: '/chat', glyph: '✎', label: 'Coder' },
-  { href: '/code', glyph: '❰❱', label: 'Fichiers' },
-  { href: '/memoire', glyph: '☰', label: 'Mémoire' },
-  { href: '/compte', glyph: '◉', label: 'Compte' },
+  { href: '/chat', label: 'Coder', Icon: PenIcon },
+  { href: '/code', label: 'Fichiers', Icon: FilesIcon },
+  { href: '/memoire', label: 'Mémoire', Icon: MemoryIcon },
+  { href: '/compte', label: 'Compte', Icon: AccountIcon },
 ];
 
 export default function BottomNav() {
@@ -16,11 +17,10 @@ export default function BottomNav() {
     <nav className="bottomnav" aria-label="Navigation principale">
       {TABS.map((tab) => {
         const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+        const Icon = tab.Icon;
         return (
           <Link key={tab.href} href={tab.href} aria-current={active ? 'page' : undefined}>
-            <span className="glyph" aria-hidden="true">
-              {tab.glyph}
-            </span>
+            <Icon />
             <span>{tab.label}</span>
           </Link>
         );

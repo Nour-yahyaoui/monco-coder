@@ -163,7 +163,8 @@ test('le chat écrit le fichier et note la tâche', async () => {
     body: JSON.stringify({ message: 'Une calculatrice', session: 's1' }),
   });
   const events = await readNdjson(res);
-  assert.equal(events[0].type, 'delta');
+  assert.equal(events[0].type, 'step');
+  assert.ok(events.some((e) => e.type === 'delta'));
   assert.ok(events.some((e) => e.type === 'code' && e.path === 'calc/index.html'));
   assert.ok(events.some((e) => e.type === 'task' && e.title === 'Calculatrice'));
   const done = events.find((e) => e.type === 'done');
@@ -327,6 +328,53 @@ test('le modèle sélectionné est mémorisé par élève', async () => {
   await api('/api/model', { token, method: 'POST', body: { model: 'nvidia/other-model' } });
   const after = await api('/api/models', { token });
   assert.equal(after.body.current, 'nvidia/other-model');
+});
+
+test('l’élève peut enregistrer un fichier modifié', async () => {
+  const token = await student('ecriture@ecole.tn', 'Écriture');
+  const saved = await api('/api/file', {
+    token,
+    method: 'POST',
+    body: { path: 'notes/index.html', content: '<h1>Correction</h1>' },
+  });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.path, 'notes/index.html');
+
+  const read = await api('/api/file?path=notes%2Findex.html', { token });
+  assert.equal(read.body.code, '<h1>Correction</h1>');
+
+  const refused = await api('/api/file', {
+    token,
+    method: 'POST',
+    body: { path: '../evade.html', content: 'x' },
+  });
+  assert.ok(refused.status >= 400, 'la traversée de répertoire est refusée');
+});
+
+test('le chat annonce ses étapes', async () => {
+  mock.setScript([
+    {
+      content: 'Je crée la page.',
+      toolCalls: [
+        {
+          id: 'call-step',
+          name: 'write_file',
+          arguments: JSON.stringify({ path: 'etape.html', content: '<p>x</p>' }),
+        },
+      ],
+    },
+    { content: 'C’est fait.', toolCalls: [] },
+  ]);
+  const token = await student('etapes@ecole.tn', 'Étapes');
+  const res = await fetch(`${base}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ message: 'crée etape.html', session: 'e' }),
+  });
+  const events = await readNdjson(res);
+  const steps = events.filter((e) => e.type === 'step').map((e) => e.label);
+  assert.ok(steps.length >= 2, 'Monco annonce ce qu’il fait');
+  assert.ok(steps.some((s) => s.includes('etape.html')));
 });
 
 test('le point d’entrée serverless répond comme l’API', async () => {

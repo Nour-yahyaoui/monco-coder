@@ -117,3 +117,70 @@ Navigateur ── session Auth.js (Google) ──▶ Next.js (interface)
 Google (`AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`) et les reporter dans les
 variables d'environnement du déploiement Next.js ; le secret partagé
 (`INTERNAL_API_SECRET`) doit être identique des deux côtés.
+
+---
+
+## 2026-12-27 — Version 2, passe de finition : le streaming, les fichiers, la navigation
+
+**Objectif.** Rendre l'application réellement confortable à l'usage : le code
+doit arriver sans à-coup, l'élève doit pouvoir corriger un fichier lui-même,
+interrompre ou rejouer une réponse, et passer à une page neuve sans que rien
+ne se mélange.
+
+**Ce qui a été fait — côté API (NestJS).**
+
+- Le flux NDJSON émet désormais un événement **`step`** avant chaque outil :
+  l'interface peut afficher « J'écris index.html… » au lieu d'afficher un
+  silence. L'événement est stable (texte lisible, pas de JSON imbriqué).
+- Nouvelle route **`POST /api/file`** (`{ path, content }` → `{ path, bytes }`),
+  protégée par le même garde global et les mêmes contrôles que la version 1 :
+  chemin sûr, extension du programme, quota de taille et de nombre de
+  fichiers. Le code de l'élève est donc modifiable **et** stocké côté serveur,
+  jamais exécuté.
+- `backend/test/backend.test.js` passe de 13 à **15 cas** : enregistrement d'un
+  fichier par l'élève et présence de l'étape visible dans le flux.
+
+**Ce qui a été fait — côté interface (Next.js).**
+
+- `ChatView.tsx` réécrit : les fragments sont **tamponnés** et vidés une fois
+  par image d'animation, seule la dernière bulle est re-rendue (le Markdown
+  n'est plus réanalysé à chaque fragment), le texte streamé **reste affiché**
+  après le tour, un curseur clignotant marque la fin de la bulle en cours, et
+  le défilement ne suit plus l'élève s'il a remonté la page.
+- Gestes ajoutés : **Arrêter** (abort du flux), **Réessayer** (rejoue la
+  question), message « Monco réfléchit… » au bout de 6 s sans contenu, étapes
+  visibles, **Nouvelle page** qui isole réellement le fil (nouvelle session),
+  squelette de chargement, état vide, encadré d'erreur avec réessai, quota du
+  jour affiché dans l'en-tête.
+- `CodeWorkspace.tsx` : les fichiers sont **modifiables** (Monaco, repli
+  `<textarea>`), avec **Enregistrer** et retour « Enregistré. » ; le bandeau
+  de fichiers défile horizontalement à 320 px ; un seul chargement par fichier
+  (jeton d'incrément qui ignore les réponses obsolètes) et **jeton d'aperçu
+  mis en cache 30 minutes** — les doubles requêtes ont disparu.
+- `Icons.tsx` : icônes SVG traits (1,5 px) pour la navigation basse, cohérentes
+  clair/sombre ; `aria-current` sur la destination active.
+- `page.tsx` : **erreurs OAuth traduites** (`OAuthAccountNotLinked`,
+  `AccessDenied`, `Configuration`…), sinon « La connexion a échoué. Réessaie. ».
+- `public/icon.svg` et `public/manifest.webmanifest` : favicon et installation
+  sur l'écran d'accueil ; `layout.tsx` déclare le manifeste et les icônes.
+
+**Tests.** `frontend/test/proxy.test.js` passe de 5 à **6 cas** (enregistrement
+d'un fichier via la passerelle) et `frontend/test/stream.test.js` en ajoute
+**6** sur la logique de flux (regroupement des fragments, défilement non forcé,
+invalidité d'une réponse périmée). La logique testée est bien celle qui
+tourne : elle vit dans `frontend/src/lib/stream.ts`, hors de React. Suite
+complète : **44 legacy + 15 backend + 12 frontend = 71 tests, 0 échec**.
+`tsc --noEmit` et `next build` passent.
+
+**Décisions.**
+
+- Le streaming est optimisé pour l'œil, pas pour le code : on ne re-rend pas
+  l'historique, on ne ré-analyse pas le Markdown déjà écrit.
+- « Arrêter » et « Réessayer » sont des boutons visibles, pas des raccourcis :
+  l'élève de 4SI doit pouvoir reprendre la main sans connaître les
+  raccourcis clavier.
+- Les erreurs OAuth ont droit à des phrases françaises : un compte Google déjà
+  lié à un autre profil n'est pas un échec technique, c'est une situation
+  comprise.
+- Les jauges de quota restent discrètes (`12/60`) : l'information utile
+  sans l'alarme.

@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: 'Monco Coder — ton tuteur de code',
   description:
     'Monco Coder aide les élèves de 4SI à écrire du code HTML, CSS, JavaScript et Python, dans un cahier de travail partagé.',
+  manifest: '/manifest.webmanifest',
+  icons: { icon: '/icon.svg', apple: '/icon.svg' },
+  appleWebApp: { capable: true, title: 'Monco Coder', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

@@ -11,6 +11,9 @@ on:
       - 'test/**'
       - 'backend/**'
       - 'frontend/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'NOTES.md'
       - 'package.json'
   pull_request:
     paths:
@@ -20,6 +23,9 @@ on:
       - 'test/**'
       - 'backend/**'
       - 'frontend/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'NOTES.md'
       - 'package.json'
   workflow_dispatch:
 
