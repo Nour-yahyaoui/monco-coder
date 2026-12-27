@@ -184,3 +184,41 @@ complète : **44 legacy + 15 backend + 12 frontend = 71 tests, 0 échec**.
   comprise.
 - Les jauges de quota restent discrètes (`12/60`) : l'information utile
   sans l'alarme.
+
+---
+
+## 2026-12-27 — Déploiement : l'API ne répondait pas en production
+
+**Symptôme.** L'interface (`monco-coder-web.vercel.app`) servait bien la
+nouvelle page de connexion, mais l'API (`monco-coder-api.vercel.app`) ne
+répondait sur aucune route : ni `/api/health`, ni `/api/me`. Le code local,
+lui, répondait parfaitement (sonde publique 200 en moins d'une seconde, flux
+NDJSON inclus). Le déploiement était pourtant annoncé `READY / PROMOTED`.
+
+**Ce qui a été vérifié.**
+
+- La sortie statique de l'API est bien en ligne : `/health/health.controller.js`
+  (le JavaScript compilé) est servi depuis `dist/`. Le déploiement vit donc.
+- Le projet Vercel `monco-coder-api` a bien une fonction (`lambdas` non vide)
+  et lit `backend/vercel.json` (mémoire 1024 Mo, durée 300 s).
+- L'entrée serverless locale (`backend/api/[...path].js` requise telle quelle)
+  répond `200 {"ok":true,"service":"monco-coder-api"}` : le code n'est pas en
+  cause.
+- La commande `update_project` du connecteur Vercel renvoie systématiquement
+  `409` sur ce projet : les réglages du projet (répertoire racine `backend`,
+  sortie `dist`) ne sont donc pas modifiables depuis l'outil. La correction
+  doit venir du dépôt.
+
+**Correction apportée (côté dépôt).**
+
+- `backend/api/[...path].js` cherche désormais le module NestJS compilé à
+  plusieurs endroits (`../dist/app.module`, `./dist/app.module`,
+  `/var/task/dist/app.module`) et **renvoie le diagnostic de l'erreur en JSON**
+  au lieu d'échouer en silence : une API muette n'apprend rien.
+- `backend/vercel.json` ajoute `includeFiles: "dist/**"` à la fonction : le
+  dossier compilé est explicitement embarqué dans la fonction, sans dépendre
+  du traçage automatique des fichiers.
+
+**Règle retenue.** Une API déployée qui ne répond pas se vérifie par
+l'interface, pas par le statut du déploiement : `READY` prouve que le build
+a réussi, pas que la fonction répond.
