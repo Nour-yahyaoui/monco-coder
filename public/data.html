@@ -6,7 +6,9 @@
 <script>
 const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 async function load() {
-  const d = await (await fetch('/api/data')).json();
+  const r = await fetch('/api/data');
+  if (r.status === 401) { mem.replaceChildren(el('li', 'Connecte-toi pour voir ta mémoire et tes tâches.')); tasks.replaceChildren(); return; }
+  const d = await r.json();
   mem.replaceChildren(...d.memory.map(m => {
     const li = el('li', '', 'bg-white line p-3 rounded flex justify-between gap-3'), b = el('button', 'Oublier', 'underline text-red-700');
     b.onclick = async () => { await fetch('/api/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id }) }); load(); };

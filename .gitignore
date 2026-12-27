@@ -1,3 +1,5 @@
 .env
 monco.db
 workspace/
+node_modules/
+google_drive/
