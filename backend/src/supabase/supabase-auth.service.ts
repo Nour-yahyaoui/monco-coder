@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { config } from '../config';
+import { config } from '../config.js';
 
 export type SupabaseUser = { id: string; email: string };
 

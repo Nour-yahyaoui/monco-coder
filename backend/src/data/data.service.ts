@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { config } from '../config';
-import { SupabaseService } from '../supabase/supabase.service';
+import { config } from '../config.js';
+import { SupabaseService } from '../supabase/supabase.service.js';
 
 export type MemoryRow = { id: number; owner: string; content: string; created: string };
 export type TaskRow = {

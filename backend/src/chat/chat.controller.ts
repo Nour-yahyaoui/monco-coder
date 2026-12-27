@@ -1,8 +1,8 @@
 import { Body, Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CurrentOwner } from '../auth/current-owner.decorator';
-import { Owner } from '../auth/internal-token.service';
-import { ChatEvent, ChatService } from './chat.service';
+import { CurrentOwner } from '../auth/current-owner.decorator.js';
+import { Owner } from '../auth/internal-token.service.js';
+import { ChatEvent, ChatService } from './chat.service.js';
 
 @Controller('api/chat')
 export class ChatController {

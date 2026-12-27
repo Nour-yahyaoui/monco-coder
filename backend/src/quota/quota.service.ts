@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { config } from '../config';
-import { SupabaseService } from '../supabase/supabase.service';
+import { config } from '../config.js';
+import { SupabaseService } from '../supabase/supabase.service.js';
 
 /** Quotas par élève : ils protègent la base et le budget NVIDIA. */
 @Injectable()

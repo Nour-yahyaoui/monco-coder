@@ -1,6 +1,6 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { jwtVerify } from 'jose';
-import { config } from '../config';
+import { config } from '../config.js';
 
 /** Identité Google vérifiée par la signature du jeton interne. */
 export type Identity = {

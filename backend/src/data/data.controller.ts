@@ -1,11 +1,11 @@
 import { Body, Controller, Get, NotFoundException, Post, Query } from '@nestjs/common';
-import { CurrentOwner } from '../auth/current-owner.decorator';
-import { Owner } from '../auth/internal-token.service';
-import { config } from '../config';
-import { FilesService, safePath } from '../files/files.service';
-import { NvidiaService } from '../nvidia/nvidia.service';
-import { QuotaService } from '../quota/quota.service';
-import { DataService } from './data.service';
+import { CurrentOwner } from '../auth/current-owner.decorator.js';
+import { Owner } from '../auth/internal-token.service.js';
+import { config } from '../config.js';
+import { FilesService, safePath } from '../files/files.service.js';
+import { NvidiaService } from '../nvidia/nvidia.service.js';
+import { QuotaService } from '../quota/quota.service.js';
+import { DataService } from './data.service.js';
 
 @Controller('api')
 export class DataController {

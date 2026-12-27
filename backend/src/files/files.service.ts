@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { ALLOWED_EXT, config } from '../config';
-import { SupabaseService } from '../supabase/supabase.service';
+import { ALLOWED_EXT, config } from '../config.js';
+import { SupabaseService } from '../supabase/supabase.service.js';
 
 const TABLE = 'coder_files';
 

@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { config, dbEnabled } from '../config';
+import { config, dbEnabled } from '../config.js';
 
 /**
  * Accès à la base Postgres hébergée (PostgREST), côté serveur uniquement.
